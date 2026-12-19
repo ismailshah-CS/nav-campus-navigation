@@ -93,7 +93,24 @@ test('visitor-only routes, customizable admin settings, office-hours lockout, an
   });
   assert.equal(setRes.status, 200);
 
-  // 4. Visitor Check-In requires live GPS & camera selfie
+  // 4. Visitor Check-In requires live GPS, rejects outside-campus form (403) when disabled, and requires camera selfie
+  const outsideRejected = await fetch(`${baseUrl}/api/visitors`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Outside Visitor',
+      originFrom: 'Mumbai',
+      phone: '9876543210',
+      workTitle: 'Admission — Science Stream',
+      lat: 19.1180,
+      lng: 72.9175,
+      selfieData: 'data:image/jpeg;base64,/9j/',
+    }),
+  });
+  assert.equal(outsideRejected.status, 403);
+  const outsideRejectedBody = await outsideRejected.json();
+  assert.equal(outsideRejectedBody.outsideCampusBlocked, true);
+
   const noGps = await fetch(`${baseUrl}/api/visitors`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

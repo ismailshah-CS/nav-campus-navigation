@@ -459,20 +459,26 @@
       setGpsBanner(
         'gps-ok',
         'Live Location Verified',
-        `Inside ${cfg.shortName || 'Campus'} (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`
+        `Inside ${cfg.shortName || 'IIT Bombay'} (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`
       );
+      btnSubmitCheckin.disabled = false;
+      btnSubmitCheckin.textContent = 'Show My Campus Map';
     } else if (allowedOutside) {
       setGpsBanner(
         'gps-ok',
         'Live Location Verified (Outside Campus Allowed)',
         `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) — Admin has enabled outside-campus map access.`
       );
+      btnSubmitCheckin.disabled = false;
+      btnSubmitCheckin.textContent = 'Show My Campus Map';
     } else {
       setGpsBanner(
         'gps-out',
-        'Outside Campus Boundary',
-        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) is outside the ${cfg.shortName || 'campus'} area.`
+        'Outside Campus — Form Cannot Be Validated',
+        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) is outside ${cfg.shortName || 'IIT Bombay'}. Check-in only validates inside campus.`
       );
+      btnSubmitCheckin.disabled = true;
+      btnSubmitCheckin.textContent = 'Outside Campus — Form Locked';
     }
 
     if (session && session.visitor) handleVisitorPositionUpdate(inside);
@@ -633,8 +639,22 @@
     let firstInvalid = null;
     if (!currentCoords.verified || currentCoords.lat === null) {
       setGpsBanner('gps-out', 'Location Permission Needed', 'Please allow live GPS location before continuing.');
-      firstInvalid = btnRequestGps;
+      btnRequestGps.focus();
+      return;
     }
+
+    const cfg = activeCampusMap ? activeCampusMap.config : campus.DEFAULT_CONFIG;
+    const insideNow = campus.isInsideCampus(currentCoords.mapX, currentCoords.mapY, cfg);
+    if (!insideNow && !isOutsideAllowed()) {
+      setGpsBanner(
+        'gps-out',
+        'Outside Campus — Form Not Validated',
+        `You are outside ${cfg.shortName || 'IIT Bombay'}. Visitors outside campus cannot validate this form unless permitted by Admin.`
+      );
+      btnRequestGps.focus();
+      return;
+    }
+
     if (!selfieDataInput.value) {
       selfieErrorEl.classList.add('visible');
       if (!firstInvalid) firstInvalid = btnStartCamera;

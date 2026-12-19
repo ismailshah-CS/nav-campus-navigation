@@ -3,42 +3,55 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NAV — College Admin Sign In</title>
+  <title>IIT Bombay — Campus Administration Sign In</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="login-shell">
-    <div class="login-card">
-      <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1.1rem;">
-        <div class="brand-mark" aria-hidden="true">NAV</div>
-        <div>
-          <h1 style="margin:0;font-size:1.25rem;">Admin Sign In</h1>
-          <div class="hint">Authorized College &amp; Platform Staff Only</div>
+  <main class="login-shell" style="background:linear-gradient(145deg,#0c1b33 0%,#132d54 58%,#1e3a1e 100%);">
+    <div class="login-card" style="border-top:5px solid #b45309;padding:2rem 1.85rem;">
+      <div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:1.4rem;">
+        <div style="width:62px;height:62px;border-radius:16px;background:#0c1b33;display:grid;place-items:center;margin-bottom:0.75rem;box-shadow:0 6px 16px rgb(12 27 51 / 0.25);" aria-hidden="true">
+          <svg width="38" height="38" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="20" cy="20" r="16" stroke="#f59e0b" stroke-width="2.2"/>
+            <path d="M20 7L29 12V20C29 26.2 25.1 31.1 20 33C14.9 31.1 11 26.2 11 20V12L20 7Z" stroke="#ffffff" stroke-width="1.8" fill="rgba(245,158,11,0.14)"/>
+            <text x="20" y="23" text-anchor="middle" fill="#ffffff" font-family="Georgia, serif" font-weight="700" font-size="9.5" letter-spacing="0.8">IITB</text>
+          </svg>
+        </div>
+        <div style="font-size:0.76rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#b45309;margin-bottom:0.2rem;">
+          Indian Institute of Technology Bombay
+        </div>
+        <h1 style="margin:0;font-size:1.35rem;color:#0f172a;font-family:Georgia, 'Times New Roman', serif;">
+          Campus Administration Portal
+        </h1>
+        <div class="hint" style="margin-top:0.25rem;">
+          Visitor Security, Map Management &amp; Gate Operations
         </div>
       </div>
 
       <form id="admin-login-form" novalidate>
         <div class="form-group">
-          <label for="login-email">Email Address</label>
-          <input type="text" id="login-email" name="email" autocomplete="username" required placeholder="admin@yourcollege.edu">
+          <label for="login-email">Official Administrator Email</label>
+          <input type="text" id="login-email" name="email" autocomplete="username" required placeholder="admin@college.edu">
         </div>
 
         <div class="form-group">
           <label for="login-password">Password</label>
-          <input type="password" id="login-password" name="password" autocomplete="current-password" required placeholder="Enter password" style="font:inherit;font-size:1rem;padding:0.72rem 0.9rem;min-height:48px;border:1.5px solid var(--border-strong);border-radius:10px;">
+          <input type="password" id="login-password" name="password" autocomplete="current-password" required placeholder="Enter administrator password" style="font:inherit;font-size:1rem;padding:0.72rem 0.9rem;min-height:48px;border:1.5px solid var(--border-strong);border-radius:10px;">
         </div>
 
         <div id="login-error" class="error-msg" style="margin-bottom:0.85rem;"></div>
 
-        <button type="submit" id="btn-login" class="btn btn-primary btn-full">Sign In Securely</button>
+        <button type="submit" id="btn-login" class="btn btn-primary btn-full" style="background:#0c1b33;">
+          Sign In to IIT Bombay Admin
+        </button>
       </form>
 
-      <div class="hint" style="margin-top:1rem;text-align:center;">
-        Protected by 5-attempt lockout, HttpOnly session lock, and audit logging.
+      <div class="hint" style="margin-top:1.1rem;text-align:center;font-size:0.78rem;">
+        Protected by 5-attempt lockout, session-bound CSRF, and audit logging.
       </div>
 
       <div style="margin-top:0.85rem;text-align:center;">
-        <a href="/" style="font-size:0.84rem;color:var(--primary);font-weight:600;">← Back to Visitor Page</a>
+        <a href="/" style="font-size:0.84rem;color:#0c1b33;font-weight:600;">← Return to IIT Bombay Visitor Gate</a>
       </div>
     </div>
   </main>

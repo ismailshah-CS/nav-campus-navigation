@@ -222,6 +222,22 @@ app.post('/api/visitors', (req, res) => {
   const published = db.getPublishedMap();
   const campusMap = published.map;
 
+  if (typeof lat !== 'number' && typeof mapX !== 'number') {
+    return res.status(400).json({ error: 'Live location access is required.' });
+  }
+
+  const coords = resolveCoordinates({ lat, lng, mapX, mapY }, campusMap);
+  const inside = campus.isInsideCampus(coords.mapX, coords.mapY, campusMap.config);
+  const allowOutsideAccess = Boolean(campusMap.config.allowOutsideCampusMap);
+
+  // Reject form completely when visitor is outside campus unless Admin allowed outside access
+  if (!inside && !allowOutsideAccess) {
+    return res.status(403).json({
+      error: 'You are outside the campus boundary. Visitor form cannot be validated outside campus.',
+      outsideCampusBlocked: true,
+    });
+  }
+
   if (!name || !String(name).trim()) return res.status(400).json({ error: 'Please enter your name.' });
   if (!originFrom || !String(originFrom).trim()) return res.status(400).json({ error: 'Please enter where you are coming from.' });
   if (!phone || !String(phone).trim() || String(phone).replace(/\D/g, '').length < 7) {
@@ -233,14 +249,8 @@ app.post('/api/visitors', (req, res) => {
   if (!selfieData || typeof selfieData !== 'string' || !selfieData.startsWith('data:image/')) {
     return res.status(400).json({ error: 'Camera selfie is required before check-in.' });
   }
-  if (typeof lat !== 'number' && typeof mapX !== 'number') {
-    return res.status(400).json({ error: 'Live location access is required.' });
-  }
 
   const resolvedWork = campus.resolveWorkSelection(workTitle, workId, campusMap);
-  const coords = resolveCoordinates({ lat, lng, mapX, mapY }, campusMap);
-  const inside = campus.isInsideCampus(coords.mapX, coords.mapY, campusMap.config);
-  const allowOutsideAccess = Boolean(campusMap.config.allowOutsideCampusMap);
 
   const id = `VIS-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const visitor = db.createVisitor({

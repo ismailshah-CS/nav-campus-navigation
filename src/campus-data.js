@@ -11,11 +11,11 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const DEFAULT_CONFIG = {
     slug: 'iitb',
-    name: 'IIT Bombay Campus',
+    name: 'Indian Institute of Technology Bombay',
     shortName: 'IIT Bombay',
-    welcomeTitle: 'Welcome to Our College',
+    welcomeTitle: 'Welcome to IIT Bombay',
     welcomeSubtitle: 'Namaste! Please allow your location and camera to take a quick selfie and get accurate campus directions.',
-    contactInfo: 'Main Gate Security & Visitor Help Desk • Powai, Mumbai',
+    contactInfo: 'IIT Bombay Main Gate Security & Visitor Help Desk • Powai, Mumbai 400076',
     officeStart: '09:00',
     officeEnd: '18:00',
     timezone: 'Asia/Kolkata',
