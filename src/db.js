@@ -204,6 +204,9 @@ if (instRows.length === 0 || instRows.some((r) => r.id !== COLLEGE_ID)) {
     for (const m of [dMap, pMap]) {
       m.config.name = IITB_MAP.config.name;
       if (m.config.welcomeTitle === 'Welcome to Our College') m.config.welcomeTitle = IITB_MAP.config.welcomeTitle;
+      if (m.config.welcomeSubtitle && m.config.welcomeSubtitle.includes('live location and camera to click a selfie')) {
+        m.config.welcomeSubtitle = IITB_MAP.config.welcomeSubtitle;
+      }
       if (m.config.contactInfo && !m.config.contactInfo.includes('IIT Bombay')) m.config.contactInfo = IITB_MAP.config.contactInfo;
     }
     db.prepare('UPDATE institutions SET name = ?, draft_map_json = ?, published_map_json = ? WHERE id = ?').run(

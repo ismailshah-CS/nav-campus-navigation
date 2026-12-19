@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e3a1e'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='%23fff' font-family='Georgia,serif' font-size='11' font-weight='bold'%3EIITB%3C/text%3E%3C/svg%3E">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#1e3a1e">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=3">
 </head>
 <body class="visitor-warm">
   <header class="topbar">
@@ -20,7 +20,7 @@
         </div>
       </a>
       <div class="topbar-actions">
-        <span id="network-pill" class="pill pill-online" aria-live="polite">Online</span>
+        <span id="network-pill" class="pill pill-online" aria-live="polite">Ready</span>
       </div>
     </div>
   </header>
@@ -31,14 +31,14 @@
       <div class="welcome-editorial">
         <img src="/assets/namaste.jpg" alt="Namaste hands welcoming visitors to our college" class="welcome-namaste-bg">
         <div class="welcome-headline-overlay">
-          <h1 id="checkin-heading">Welcome to Our College</h1>
+          <h1 id="checkin-heading">Welcome to IIT Bombay</h1>
         </div>
-        <p id="hero-college-desc" class="welcome-sub">Namaste! Please allow your live location and camera to click a selfie and get directions to your work area.</p>
+        <p id="hero-college-desc" class="welcome-sub">Namaste! Share your location and take a quick photo below to get easy walking directions around campus.</p>
       </div>
 
       <div id="office-hours-banner" class="gps-box gps-warn" hidden>
-        <div class="gps-title">Outside Office Hours</div>
-        <div id="office-hours-msg" class="gps-meta">Office hours have ended. Please re-fill this form when visiting during office hours.</div>
+        <div class="gps-title">Visitor Hours Ended</div>
+        <div id="office-hours-msg" class="gps-meta">Office hours have ended for today. Please fill this quick check-in again on your next visit.</div>
       </div>
 
       <div class="card visitor-card-warm">
@@ -46,35 +46,35 @@
         <div id="gps-box" class="gps-box">
           <div class="gps-row">
             <div>
-              <div id="gps-status-title" class="gps-title">1. Live Location Access Required</div>
-              <div id="gps-status-meta" class="gps-meta">Waiting for your device GPS permission…</div>
+              <div id="gps-status-title" class="gps-title">1. Confirm You Are on Campus</div>
+              <div id="gps-status-meta" class="gps-meta">Tap "Allow Location" so we can guide you to your destination.</div>
             </div>
             <button type="button" id="btn-request-gps" class="btn btn-sm btn-primary">Allow Location</button>
           </div>
         </div>
 
         <form id="checkin-form" novalidate aria-labelledby="form-heading">
-          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">2. Live Selfie &amp; Visitor Details</h2>
+          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">2. Quick Photo &amp; Visit Details</h2>
 
           <!-- Mandatory Live Camera Selfie Access -->
           <div class="form-group">
-            <label>Click a Live Gate Selfie (Camera Required) <span class="req-star" aria-hidden="true">*</span></label>
+            <label>Take a Quick Gate Photo <span class="req-star" aria-hidden="true">*</span></label>
             <div id="selfie-box" class="selfie-box">
               <div class="selfie-grid">
                 <div class="selfie-viewport">
                   <video id="selfie-video" autoplay playsinline muted hidden></video>
                   <canvas id="face-overlay" class="face-overlay" hidden></canvas>
-                  <img id="selfie-preview-img" alt="Your live gate selfie" hidden>
-                  <span id="selfie-placeholder">Camera permission is required to take your live selfie.</span>
+                  <img id="selfie-preview-img" alt="Your quick gate photo" hidden>
+                  <span id="selfie-placeholder">Turn on your camera for a quick visitor photo.</span>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:0.5rem;">
                   <div id="selfie-geo-meta" class="hint" style="margin:0;">
-                    Allow camera access, look at the lens, and click your selfie.
+                    Look at the camera to take your quick photo.
                   </div>
                   <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-                    <button type="button" id="btn-start-camera" class="btn btn-sm btn-primary">Allow Camera</button>
-                    <button type="button" id="btn-capture-selfie" class="btn btn-sm btn-primary" disabled hidden>Click Selfie</button>
-                    <button type="button" id="btn-retake-selfie" class="btn btn-sm btn-secondary" hidden>Retake Selfie</button>
+                    <button type="button" id="btn-start-camera" class="btn btn-sm btn-primary">Open Camera</button>
+                    <button type="button" id="btn-capture-selfie" class="btn btn-sm btn-primary" disabled hidden>Take Photo</button>
+                    <button type="button" id="btn-retake-selfie" class="btn btn-sm btn-secondary" hidden>Retake</button>
                   </div>
                 </div>
               </div>
@@ -82,12 +82,12 @@
             <input type="hidden" id="selfie-data-input" name="selfieData">
             <input type="hidden" id="selfie-face-verified" value="false">
             <div id="selfie-error" class="error-msg">
-              <span role="img" aria-label="Error">⚠</span> Please allow camera access and click a live selfie.
+              <span role="img" aria-label="Error">⚠</span> Please open your camera and take a quick photo first.
             </div>
           </div>
 
           <div class="form-group">
-            <label for="visitor-name">Your Name <span class="req-star" aria-hidden="true">*</span></label>
+            <label for="visitor-name">Your Full Name <span class="req-star" aria-hidden="true">*</span></label>
             <input
               type="text"
               id="visitor-name"
@@ -98,7 +98,7 @@
               maxlength="100"
               enterkeyhint="next"
               data-error="name-error"
-              placeholder="Enter your full name"
+              placeholder="Enter your name"
             >
             <div id="name-error" class="error-msg">
               <span role="img" aria-label="Error">⚠</span> Please enter your name.
@@ -117,7 +117,7 @@
               maxlength="150"
               enterkeyhint="next"
               data-error="from-error"
-              placeholder="City, town, or organization"
+              placeholder="Your city or town"
             >
             <div id="from-error" class="error-msg">
               <span role="img" aria-label="Error">⚠</span> Please tell us where you are from.
@@ -144,7 +144,7 @@
           </div>
 
           <div class="form-group">
-            <label for="open-work-shutter">What Work Brings You Here? <span class="req-star" aria-hidden="true">*</span></label>
+            <label for="open-work-shutter">Where Would You Like to Go? <span class="req-star" aria-hidden="true">*</span></label>
             <button
               type="button"
               id="open-work-shutter"
@@ -152,25 +152,25 @@
               aria-haspopup="dialog"
               aria-controls="work-shutter-dialog"
             >
-              <span id="selected-work-display" class="shutter-placeholder">Choose Admission, Results, or type your work…</span>
-              <span class="shutter-chevron">Choose Work</span>
+              <span id="selected-work-display" class="shutter-placeholder">Tap to pick Admission, Results, Event, or type…</span>
+              <span class="shutter-chevron">Pick</span>
             </button>
             <input type="hidden" id="selected-work-title" name="workTitle" required>
             <input type="hidden" id="selected-work-id" name="workId">
             <div id="work-error" class="error-msg">
-              <span role="img" aria-label="Error">⚠</span> Please choose or type your work.
+              <span role="img" aria-label="Error">⚠</span> Please pick or type where you want to go.
             </div>
           </div>
 
           <div class="form-group">
-            <label for="visitor-faculty">Faculty / Staff Name (Optional)</label>
+            <label for="visitor-faculty">Person / Faculty to Meet (Optional)</label>
             <select id="visitor-faculty" name="facultyName">
-              <option value="">Any Available Faculty / Desk</option>
+              <option value="">Anyone Available / Help Desk</option>
             </select>
           </div>
 
           <button type="submit" id="btn-submit-checkin" class="btn btn-primary btn-full">
-            Show My Campus Map
+            Show My Way
           </button>
         </form>
       </div>
@@ -347,8 +347,8 @@
   </dialog>
 
   <script src="/shared/campus-data.js"></script>
-  <script src="/face-detect.js"></script>
-  <script src="/map-engine.js"></script>
-  <script src="/app.js"></script>
+  <script src="/face-detect.js?v=3"></script>
+  <script src="/map-engine.js?v=3"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>

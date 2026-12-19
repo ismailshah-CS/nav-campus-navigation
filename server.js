@@ -35,6 +35,9 @@ app.get('/shared/campus-data.js', (_req, res) => {
 });
 
 app.use((req, res, next) => {
+  if (req.path === '/admin' || req.path.startsWith('/admin/') || req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   if (req.path === '/admin.html') {
     const session = auth.getSessionFromReq(req);
     if (!session) return res.redirect('/admin/login');
@@ -42,7 +45,15 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(
+  express.static(path.join(__dirname, 'public'), {
+    setHeaders(res, filePath) {
+      if (/\.(html|js|css)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  })
+);
 
 function getNetworkUrls(port) {
   const urls = [`http://localhost:${port}`];

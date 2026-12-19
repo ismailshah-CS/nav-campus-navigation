@@ -255,7 +255,7 @@
 
   async function startCameraStream() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      selfieGeoMeta.textContent = 'Camera is not supported on this browser. Please use a mobile/laptop browser with camera.';
+      selfieGeoMeta.textContent = 'Camera is not available on this device. Please open on a phone or laptop with a camera.';
       return;
     }
     stopCamera();
@@ -275,7 +275,7 @@
       btnRetakeSelfie.hidden = true;
       selfieFaceVerified.value = 'false';
       faceDetectedNow = false;
-      selfieGeoMeta.textContent = 'Detecting face… Please face the camera in clear light.';
+      selfieGeoMeta.textContent = 'Looking for your face… Please look at the camera.';
 
       faceDetectTimer = setInterval(async () => {
         if (faceDetectBusy || !selfieVideo.videoWidth || selfieVideo.hidden) return;
@@ -288,16 +288,16 @@
           btnCaptureSelfie.disabled = !faceDetectedNow;
           drawFaceGuide(result);
           if (faceDetectedNow) {
-            selfieGeoMeta.textContent = 'Face detected — tap "Click Selfie" now.';
+            selfieGeoMeta.textContent = 'Face ready — tap "Take Photo" now.';
           } else {
-            selfieGeoMeta.textContent = (result && result.reason) || 'No face detected. Position your face clearly in the oval.';
+            selfieGeoMeta.textContent = (result && result.reason) || 'Please center your face inside the circle.';
           }
         } finally {
           faceDetectBusy = false;
         }
       }, 180);
     } catch {
-      selfieGeoMeta.textContent = 'Camera access was blocked. Please allow camera permission and tap "Allow Camera".';
+      selfieGeoMeta.textContent = 'Camera was blocked. Please allow camera access and tap "Open Camera".';
     }
   }
 
@@ -359,7 +359,7 @@
     btnRetakeSelfie.hidden = false;
     selfieBox.classList.add('captured');
     selfieErrorEl.classList.remove('visible');
-    selfieGeoMeta.textContent = `Live selfie captured (${localTime}).`;
+    selfieGeoMeta.textContent = `Photo saved (${localTime}).`;
     stopCamera();
   });
 
@@ -416,10 +416,10 @@
   function updateNetworkAndOfflineUI() {
     const offlineNow = isOfflineActive();
     if (offlineNow) {
-      networkPill.textContent = 'Offline Map';
+      networkPill.textContent = 'Saved Map';
       networkPill.className = 'pill pill-offline';
     } else {
-      networkPill.textContent = 'Online';
+      networkPill.textContent = 'Ready';
       networkPill.className = 'pill pill-online';
     }
 
@@ -530,27 +530,27 @@
       }
       setGpsBanner(
         'gps-ok',
-        'Live Location Verified',
-        `Inside ${cfg.shortName || 'IIT Bombay'} (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`
+        'You Are on Campus',
+        `Inside ${cfg.shortName || 'IIT Bombay'} — ready to show your way.`
       );
       btnSubmitCheckin.disabled = false;
-      btnSubmitCheckin.textContent = 'Show My Campus Map';
+      btnSubmitCheckin.textContent = 'Show My Way';
     } else if (allowedOutside) {
       setGpsBanner(
         'gps-ok',
-        'Live Location Verified (Event / Outside Access Enabled)',
-        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) — Admin has enabled outside-campus access for visitors.`
+        'Outside Gate Open (Event Access)',
+        `Special event access is active — you can check in from outside ${cfg.shortName || 'IIT Bombay'}.`
       );
       btnSubmitCheckin.disabled = false;
-      btnSubmitCheckin.textContent = 'Show My Campus Map';
+      btnSubmitCheckin.textContent = 'Show My Way';
     } else {
       setGpsBanner(
         'gps-out',
-        'Outside Campus — Form Cannot Be Validated',
-        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) is outside ${cfg.shortName || 'IIT Bombay'}. Check-in only validates inside campus.`
+        'Outside Campus Right Now',
+        `Please step inside the ${cfg.shortName || 'IIT Bombay'} gate to check in.`
       );
       btnSubmitCheckin.disabled = true;
-      btnSubmitCheckin.textContent = 'Outside Campus — Form Locked';
+      btnSubmitCheckin.textContent = 'Step Inside Gate to Continue';
     }
 
     if (session && session.visitor) handleVisitorPositionUpdate(inside);
@@ -558,18 +558,18 @@
 
   function requestLiveGps() {
     if (!('geolocation' in navigator)) {
-      setGpsBanner('gps-out', 'GPS Not Supported', 'Your device browser must support live GPS location.');
+      setGpsBanner('gps-out', 'Location Needed', 'Please turn on location in your phone browser and try again.');
       return;
     }
-    setGpsBanner('gps-warn', 'Requesting Location Permission…', 'Please tap "Allow" in the browser location popup.');
+    setGpsBanner('gps-warn', 'Finding Your Location…', 'Please tap "Allow" when your phone asks for location.');
 
     navigator.geolocation.getCurrentPosition(
       (pos) => applyGpsPosition(pos.coords.latitude, pos.coords.longitude),
-      (err) => {
+      () => {
         setGpsBanner(
           'gps-warn',
-          'Location Access Required',
-          `Please enable GPS (${err.message}) and tap "Allow Location".`
+          'Location Needed',
+          'Please allow location access on your phone and tap "Allow Location".'
         );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 4000 }
@@ -710,7 +710,7 @@
 
     let firstInvalid = null;
     if (!currentCoords.verified || currentCoords.lat === null) {
-      setGpsBanner('gps-out', 'Location Permission Needed', 'Please allow live GPS location before continuing.');
+      setGpsBanner('gps-out', 'Location Needed', 'Please tap "Allow Location" before continuing.');
       btnRequestGps.focus();
       return;
     }
@@ -720,8 +720,8 @@
     if (!insideNow && !isOutsideAllowed()) {
       setGpsBanner(
         'gps-out',
-        'Outside Campus — Form Not Validated',
-        `You are outside ${cfg.shortName || 'IIT Bombay'}. Visitors outside campus cannot validate this form unless permitted by Admin.`
+        'Outside Campus Right Now',
+        `Please step inside the ${cfg.shortName || 'IIT Bombay'} gate to check in.`
       );
       btnRequestGps.focus();
       return;

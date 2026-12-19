@@ -130,6 +130,43 @@
     };
   }
 
+  async function ensureCsrf(forceRefresh = false) {
+    if (csrfToken && !forceRefresh) return true;
+    const meRes = await fetch('/api/admin/me', { cache: 'no-store' });
+    if (meRes.status === 401) {
+      window.location.href = '/admin/login';
+      return false;
+    }
+    if (!meRes.ok) return false;
+    const meData = await meRes.json();
+    currentUser = meData.user;
+    csrfToken = meData.csrfToken || '';
+    if (currentUser && adminUserSubtitle) {
+      adminUserSubtitle.textContent = `${currentUser.name} (${currentUser.email})`;
+    }
+    return Boolean(csrfToken);
+  }
+
+  async function adminFetch(url, options = {}) {
+    const method = (options.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      const ok = await ensureCsrf(false);
+      if (!ok) return new Response(null, { status: 401 });
+    }
+    const headers = authHeaders(options.headers || {});
+    let res = await fetch(url, { cache: 'no-store', ...options, headers });
+    if (res.status === 403 && method !== 'GET') {
+      const refreshed = await ensureCsrf(true);
+      if (refreshed) {
+        res = await fetch(url, { cache: 'no-store', ...options, headers: authHeaders(options.headers || {}) });
+      }
+    }
+    if (res.status === 401) {
+      window.location.href = '/admin/login';
+    }
+    return res;
+  }
+
   document.querySelectorAll('.sidebar-btn[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.tab;
@@ -181,20 +218,18 @@
   async function toggleGlobalOutsideAccess(allow) {
     if (quickOutsideToggle) quickOutsideToggle.disabled = true;
     if (headerOutsidePill) headerOutsidePill.disabled = true;
+    if (setAllowOutside) setAllowOutside.disabled = true;
     if (quickOutsideFeedback) quickOutsideFeedback.textContent = 'Updating live gate setting…';
 
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await adminFetch('/api/admin/settings', {
         method: 'PUT',
-        headers: authHeaders(),
         body: JSON.stringify({ allowOutsideCampusMap: Boolean(allow) }),
       });
-      if (res.status === 401) {
-        window.location.href = '/admin/login';
-        return;
-      }
+      if (res.status === 401) return;
       if (!res.ok) {
-        syncOutsideAccessUi(!allow, 'Could not update outside access setting. Please try again.');
+        const errBody = await res.json().catch(() => ({}));
+        syncOutsideAccessUi(!allow, errBody.error || 'Could not update outside access setting. Please refresh and sign in.');
         return;
       }
       mapBundle = await res.json();
@@ -211,6 +246,7 @@
     } finally {
       if (quickOutsideToggle) quickOutsideToggle.disabled = false;
       if (headerOutsidePill) headerOutsidePill.disabled = false;
+      if (setAllowOutside) setAllowOutside.disabled = false;
     }
   }
 
@@ -220,9 +256,17 @@
     });
   }
 
+  if (setAllowOutside) {
+    setAllowOutside.addEventListener('change', () => {
+      toggleGlobalOutsideAccess(setAllowOutside.checked);
+    });
+  }
+
   if (headerOutsidePill) {
     headerOutsidePill.addEventListener('click', () => {
-      const currentlyOpen = Boolean(mapBundle?.publishedMap?.config?.allowOutsideCampusMap);
+      const currentlyOpen = quickOutsideToggle
+        ? quickOutsideToggle.checked
+        : Boolean(mapBundle?.publishedMap?.config?.allowOutsideCampusMap);
       toggleGlobalOutsideAccess(!currentlyOpen);
     });
   }
@@ -728,14 +772,26 @@
       btn.addEventListener('click', async () => {
         const vid = btn.dataset.vid;
         const allow = btn.dataset.allow === '1';
-        const res = await fetch(`/api/admin/visitors/${encodeURIComponent(vid)}/outside-access`, {
-          method: 'POST',
-          headers: authHeaders(),
-          body: JSON.stringify({ allow }),
-        });
-        if (res.ok) {
-          await refreshVisitors();
-          loadAuditLogs();
+        btn.disabled = true;
+        const prevText = btn.textContent;
+        btn.textContent = 'Saving…';
+        try {
+          const res = await adminFetch(`/api/admin/visitors/${encodeURIComponent(vid)}/outside-access`, {
+            method: 'POST',
+            body: JSON.stringify({ allow }),
+          });
+          if (res.ok) {
+            await refreshVisitors();
+            loadAuditLogs();
+          } else {
+            const err = await res.json().catch(() => ({}));
+            btn.disabled = false;
+            btn.textContent = prevText;
+            alert(err.error || 'Could not update visitor outside access.');
+          }
+        } catch {
+          btn.disabled = false;
+          btn.textContent = prevText;
         }
       });
     });

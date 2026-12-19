@@ -9,7 +9,7 @@ const IITB_CONFIG = {
   shortName: 'IIT Bombay',
   welcomeTitle: 'Welcome to IIT Bombay',
   welcomeSubtitle:
-    'Namaste! Please allow your live location and camera to click a selfie and get accurate directions across IIT Bombay campus.',
+    'Namaste! Share your location and take a quick photo below to get easy walking directions around campus.',
   contactInfo: 'IIT Bombay Main Gate Security & Visitor Help Desk • Powai, Mumbai 400076',
   officeStart: '09:00',
   officeEnd: '18:00',
