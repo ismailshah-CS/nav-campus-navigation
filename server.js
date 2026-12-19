@@ -240,6 +240,7 @@ app.post('/api/visitors', (req, res) => {
   const resolvedWork = campus.resolveWorkSelection(workTitle, workId, campusMap);
   const coords = resolveCoordinates({ lat, lng, mapX, mapY }, campusMap);
   const inside = campus.isInsideCampus(coords.mapX, coords.mapY, campusMap.config);
+  const allowOutsideAccess = Boolean(campusMap.config.allowOutsideCampusMap);
 
   const id = `VIS-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const visitor = db.createVisitor({
@@ -256,6 +257,7 @@ app.post('/api/visitors', (req, res) => {
     mapX: coords.mapX,
     mapY: coords.mapY,
     insideCampus: inside,
+    allowOutsideAccess,
     locationSource: locationSource || 'gps',
     entryTime,
     selfieData,
@@ -274,6 +276,7 @@ app.post('/api/visitors', (req, res) => {
     work: resolvedWork,
     route,
     insideCampus: inside,
+    allowOutsideAccess,
     officeStatus: campus.isWithinOfficeHours(campusMap.config),
   });
 });
@@ -317,7 +320,7 @@ app.post('/api/visitors/:id/work', requireVisitorAccess, (req, res) => {
       officeHoursExpired: true,
     });
   }
-  if (existing.status === 'exited') {
+  if (existing.status === 'exited' && !campusMap.config.allowOutsideCampusMap && !existing.allow_outside_access) {
     return res.status(403).json({
       error: 'You left the campus boundary. Please re-fill the form at the gate.',
       visitor: existing,
@@ -370,6 +373,7 @@ app.post('/api/visitors/:id/location', requireVisitorAccess, (req, res) => {
   const inside = campus.isInsideCampus(coords.mapX, coords.mapY, campusMap.config);
   const deadZone = campus.getDeadZoneAt(coords.mapX, coords.mapY, campusMap.config);
   const isOfflineZone = Boolean(simulatedOffline || deadZone);
+  const allowOutsideAccess = Boolean(campusMap.config.allowOutsideCampusMap || existing.allow_outside_access);
 
   const visitor = db.updateVisitorLocation(req.params.id, {
     lat: coords.lat,
@@ -377,6 +381,7 @@ app.post('/api/visitors/:id/location', requireVisitorAccess, (req, res) => {
     mapX: coords.mapX,
     mapY: coords.mapY,
     insideCampus: inside,
+    allowOutsideAccess,
     isOfflineZone,
     timestamp,
     locationSource,
@@ -384,7 +389,9 @@ app.post('/api/visitors/:id/location', requireVisitorAccess, (req, res) => {
 
   res.json({
     visitor,
-    insideCampus: inside && visitor.status !== 'exited',
+    insideCampus: inside,
+    canAccessMap: (inside || allowOutsideAccess) && visitor.status !== 'expired',
+    allowOutsideAccess,
     deadZone,
     mapX: coords.mapX,
     mapY: coords.mapY,
@@ -533,6 +540,13 @@ app.post('/api/admin/import-txt', auth.requireAdmin, auth.requireCsrf, (req, res
 app.get('/api/admin/visitors', auth.requireAdmin, (req, res) => {
   const { status, search } = req.query;
   res.json({ stats: db.getStats(), visitors: db.listVisitors({ status, search }) });
+});
+
+app.post('/api/admin/visitors/:id/outside-access', auth.requireAdmin, auth.requireCsrf, (req, res) => {
+  const allow = Boolean(req.body && req.body.allow);
+  const updated = db.setVisitorOutsideAccess(req.params.id, allow, req.adminUser);
+  if (!updated) return res.status(404).json({ error: 'Visitor not found.' });
+  res.json({ visitor: updated });
 });
 
 app.get('/api/admin/visitors/export/csv', auth.requireAdmin, (req, res) => {

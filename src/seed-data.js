@@ -14,6 +14,7 @@ const IITB_CONFIG = {
   officeStart: '09:00',
   officeEnd: '18:00',
   timezone: 'Asia/Kolkata',
+  allowOutsideCampusMap: false,
   mapWidth: 1000,
   mapHeight: 700,
   originLat: 19.1315,

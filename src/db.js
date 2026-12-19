@@ -89,6 +89,7 @@ db.exec(`
     selfie_lng REAL,
     selfie_captured_at TEXT,
     faculty_name TEXT,
+    allow_outside_access INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (institution_id) REFERENCES institutions(id) ON DELETE CASCADE
   );
 
@@ -191,6 +192,11 @@ function seedSingleCollege() {
 const instRows = db.prepare('SELECT id, slug FROM institutions').all();
 if (instRows.length === 0 || instRows.some((r) => r.id !== COLLEGE_ID)) {
   seedSingleCollege();
+} else {
+  const visCols = db.prepare('PRAGMA table_info(visitors)').all().map((c) => c.name);
+  if (!visCols.includes('allow_outside_access')) {
+    db.exec('ALTER TABLE visitors ADD COLUMN allow_outside_access INTEGER NOT NULL DEFAULT 0;');
+  }
 }
 
 function getCollege() {
@@ -286,6 +292,9 @@ function updateCollegeSettings(settings, user) {
     if (settings.contactInfo !== undefined) target.contactInfo = String(settings.contactInfo).trim();
     if (settings.officeStart) target.officeStart = String(settings.officeStart).trim();
     if (settings.officeEnd) target.officeEnd = String(settings.officeEnd).trim();
+    if (typeof settings.allowOutsideCampusMap === 'boolean') {
+      target.allowOutsideCampusMap = settings.allowOutsideCampusMap;
+    }
     if (Number.isFinite(Number(settings.originLat))) target.originLat = Number(settings.originLat);
     if (Number.isFinite(Number(settings.originLng))) target.originLng = Number(settings.originLng);
   }
@@ -310,9 +319,33 @@ function updateCollegeSettings(settings, user) {
     user.email,
     user.role,
     'UPDATE_SETTINGS',
-    `Updated college customization & office hours (${pub.config.officeStart} - ${pub.config.officeEnd}).`
+    `Updated college settings (Outside map access: ${pub.config.allowOutsideCampusMap ? 'Allowed' : 'Restricted'}, Hours: ${pub.config.officeStart} - ${pub.config.officeEnd}).`
   );
   return getDraftAndPublishedMap();
+}
+
+function setVisitorOutsideAccess(visitorId, allow, user) {
+  const existing = getVisitorById(visitorId);
+  if (!existing) return null;
+  const allowInt = allow ? 1 : 0;
+  const nextStatus = allow && existing.status === 'exited' ? 'active' : existing.status;
+
+  db.prepare(`
+    UPDATE visitors
+    SET allow_outside_access = ?,
+        status = ?,
+        inside_campus = CASE WHEN ? = 1 THEN 1 ELSE inside_campus END
+    WHERE id = ?
+  `).run(allowInt, nextStatus, allowInt, visitorId);
+
+  logAudit(
+    COLLEGE_ID,
+    user.email,
+    user.role,
+    allow ? 'ALLOW_OUTSIDE_ACCESS' : 'REVOKE_OUTSIDE_ACCESS',
+    `${allow ? 'Granted' : 'Revoked'} outside-campus map access for ${existing.name} (${visitorId}).`
+  );
+  return getVisitorById(visitorId);
 }
 
 function getUserByEmail(email) {
@@ -363,6 +396,7 @@ function createVisitor({
   mapX,
   mapY,
   insideCampus,
+  allowOutsideAccess,
   locationSource,
   entryTime,
   selfieData,
@@ -372,15 +406,16 @@ function createVisitor({
 }) {
   const nowIso = entryTime || new Date().toISOString();
   const nowLocal = formatLocalTimestamp(nowIso);
-  const status = insideCampus ? 'active' : 'exited';
+  const canAccess = Boolean(insideCampus || allowOutsideAccess);
+  const status = canAccess ? 'active' : 'exited';
 
   db.prepare(`
     INSERT INTO visitors (
       id, institution_id, name, origin_from, phone, current_work, current_building_id,
       status, entry_time, entry_time_local, exit_time, exit_time_local,
       last_seen_time, last_lat, last_lng, last_map_x, last_map_y,
-      inside_campus, location_source, selfie_data, selfie_lat, selfie_lng, selfie_captured_at, faculty_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      inside_campus, location_source, selfie_data, selfie_lat, selfie_lng, selfie_captured_at, faculty_name, allow_outside_access
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     COLLEGE_ID,
@@ -392,8 +427,8 @@ function createVisitor({
     status,
     nowIso,
     nowLocal,
-    insideCampus ? null : nowIso,
-    insideCampus ? null : nowLocal,
+    canAccess ? null : nowIso,
+    canAccess ? null : nowLocal,
     nowIso,
     lat ?? null,
     lng ?? null,
@@ -405,7 +440,8 @@ function createVisitor({
     selfieLat ?? null,
     selfieLng ?? null,
     selfieCapturedAt || nowIso,
-    facultyName || null
+    facultyName || null,
+    allowOutsideAccess ? 1 : 0
   );
 
   db.prepare(`
@@ -436,13 +472,14 @@ function addVisitorWork(visitorId, { workTitle, buildingId, facultyName, isCusto
   return getVisitorById(visitorId);
 }
 
-function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, isOfflineZone, timestamp, locationSource }) {
+function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, allowOutsideAccess, isOfflineZone, timestamp, locationSource }) {
   const nowIso = timestamp || new Date().toISOString();
   const nowLocal = formatLocalTimestamp(nowIso);
   const existing = getVisitorById(visitorId);
   if (!existing) return null;
 
-  if (!insideCampus) {
+  const allowedOutside = Boolean(allowOutsideAccess || existing.allow_outside_access);
+  if (!insideCampus && !allowedOutside) {
     const exitIso = existing.exit_time || nowIso;
     const exitLocal = existing.exit_time_local || nowLocal;
     db.prepare(`
@@ -461,7 +498,7 @@ function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, 
     `).run(exitIso, exitLocal, nowIso, lat ?? null, lng ?? null, mapX ?? null, mapY ?? null, locationSource || existing.location_source, visitorId);
   } else {
     const locked = existing.status === 'exited' || existing.status === 'expired';
-    const nextStatus = locked ? existing.status : isOfflineZone ? 'offline_zone' : 'active';
+    const nextStatus = locked && !allowedOutside ? existing.status : isOfflineZone ? 'offline_zone' : 'active';
     db.prepare(`
       UPDATE visitors
       SET status = ?,
@@ -475,7 +512,7 @@ function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, 
       WHERE id = ?
     `).run(
       nextStatus,
-      locked ? 0 : 1,
+      insideCampus ? 1 : 0,
       nowIso,
       lat ?? null,
       lng ?? null,
@@ -582,6 +619,7 @@ module.exports = {
   saveDraftMap,
   publishMap,
   updateCollegeSettings,
+  setVisitorOutsideAccess,
   getUserByEmail,
   updateUserPassword,
   listQrCodes,

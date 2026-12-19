@@ -129,7 +129,58 @@ test('visitor-only routes, customizable admin settings, office-hours lockout, an
   const vToken = okData.visitorToken;
   assert.equal(okData.insideCampus, true);
 
-  // 5. Force entry_time to yesterday -> server must reject with 403 officeHoursExpired
+  // 5. Test Admin Outside-Campus Access Override (per-visitor & college-wide)
+  // Step outside campus -> exits
+  const exitLocRes = await fetch(`${baseUrl}/api/visitors/${vid}/location`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-visitor-token': vToken },
+    body: JSON.stringify({ lat: 19.1180, lng: 72.9175 }),
+  });
+  assert.equal(exitLocRes.status, 200);
+  const exitLocData = await exitLocRes.json();
+  assert.equal(exitLocData.canAccessMap, false);
+  assert.equal(exitLocData.visitor.status, 'exited');
+
+  // Admin grants outside-campus map access to this visitor -> restores active map access
+  const grantRes = await fetch(`${baseUrl}/api/admin/visitors/${vid}/outside-access`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
+    body: JSON.stringify({ allow: true }),
+  });
+  assert.equal(grantRes.status, 200);
+  const grantData = await grantRes.json();
+  assert.equal(grantData.visitor.allow_outside_access, 1);
+  assert.equal(grantData.visitor.status, 'active');
+
+  // Visitor outside campus can now update location & keep map access
+  const outsideOkRes = await fetch(`${baseUrl}/api/visitors/${vid}/location`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-visitor-token': vToken },
+    body: JSON.stringify({ lat: 19.1180, lng: 72.9175 }),
+  });
+  assert.equal(outsideOkRes.status, 200);
+  const outsideOkData = await outsideOkRes.json();
+  assert.equal(outsideOkData.canAccessMap, true);
+  assert.equal(outsideOkData.allowOutsideAccess, true);
+
+  // College-wide setting allowOutsideCampusMap = true
+  const setAllowRes = await fetch(`${baseUrl}/api/admin/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
+    body: JSON.stringify({ allowOutsideCampusMap: true }),
+  });
+  assert.equal(setAllowRes.status, 200);
+  const campusCfg = await (await fetch(`${baseUrl}/api/campus`)).json();
+  assert.equal(campusCfg.config.allowOutsideCampusMap, true);
+
+  // Restore college-wide setting to false
+  await fetch(`${baseUrl}/api/admin/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
+    body: JSON.stringify({ allowOutsideCampusMap: false }),
+  });
+
+  // 6. Force entry_time to yesterday -> server must reject with 403 officeHoursExpired
   db.prepare('UPDATE visitors SET entry_time = ? WHERE id = ?').run('2026-12-18T05:00:00.000Z', vid);
   const expiredRes = await fetch(`${baseUrl}/api/visitors/${vid}/work`, {
     method: 'POST',

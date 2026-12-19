@@ -436,11 +436,19 @@
     gpsStatusMeta.textContent = meta;
   }
 
+  function isOutsideAllowed() {
+    return Boolean(
+      (activeCampusMap && activeCampusMap.config && activeCampusMap.config.allowOutsideCampusMap) ||
+        (session && session.visitor && session.visitor.allow_outside_access)
+    );
+  }
+
   function applyGpsPosition(latitude, longitude) {
     const cfg = activeCampusMap ? activeCampusMap.config : campus.DEFAULT_CONFIG;
     const pt = campus.gpsToMap(latitude, longitude, cfg);
     currentCoords = { lat: latitude, lng: longitude, mapX: pt.x, mapY: pt.y, source: 'gps', verified: true };
     const inside = campus.isInsideCampus(pt.x, pt.y, cfg);
+    const allowedOutside = isOutsideAllowed();
 
     if (inside) {
       const last = visitorTrail[visitorTrail.length - 1];
@@ -452,6 +460,12 @@
         'gps-ok',
         'Live Location Verified',
         `Inside ${cfg.shortName || 'Campus'} (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`
+      );
+    } else if (allowedOutside) {
+      setGpsBanner(
+        'gps-ok',
+        'Live Location Verified (Outside Campus Allowed)',
+        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) — Admin has enabled outside-campus map access.`
       );
     } else {
       setGpsBanner(
@@ -732,8 +746,16 @@
     if (!session || !activeCampusMap) return;
     const targetBuildingId = session.work.buildingId;
     const targetBuilding = activeCampusMap.buildings.find((b) => b.id === targetBuildingId) || activeCampusMap.buildings[0];
-    const startX = typeof currentCoords.mapX === 'number' ? currentCoords.mapX : session.visitor.last_map_x;
-    const startY = typeof currentCoords.mapY === 'number' ? currentCoords.mapY : session.visitor.last_map_y;
+    let startX = typeof currentCoords.mapX === 'number' ? currentCoords.mapX : session.visitor.last_map_x;
+    let startY = typeof currentCoords.mapY === 'number' ? currentCoords.mapY : session.visitor.last_map_y;
+
+    // If visitor is accessing from far outside campus (allowed by admin), anchor route cleanly at Main Gate
+    if (!campus.isInsideCampus(startX, startY, activeCampusMap.config)) {
+      const gate = (activeCampusMap.graphNodes && activeCampusMap.graphNodes.main_gate) || { x: 500, y: 615 };
+      startX = gate.x;
+      startY = gate.y;
+    }
+
     const route = campus.computeRoute(startX, startY, targetBuildingId, activeCampusMap);
     session.route = route;
 
@@ -787,14 +809,17 @@
 
     const px = typeof currentCoords.mapX === 'number' ? currentCoords.mapX : v.last_map_x;
     const py = typeof currentCoords.mapY === 'number' ? currentCoords.mapY : v.last_map_y;
-    if (v.status === 'exited' || !campus.isInsideCampus(px, py, activeCampusMap.config)) {
+    const inside = campus.isInsideCampus(px, py, activeCampusMap.config);
+    const allowedOutside = isOutsideAllowed();
+
+    if ((v.status === 'exited' || !inside) && !allowedOutside) {
       lockMapForExit(v.exit_time_local || new Date().toLocaleString());
       return;
     }
 
     geofenceLockPanel.hidden = true;
     activeMapContainer.hidden = false;
-    campusRangeBadge.textContent = 'Inside Campus';
+    campusRangeBadge.textContent = inside ? 'Inside Campus' : 'Outside Campus (Allowed)';
     campusRangeBadge.className = 'pill pill-online';
 
     refreshRouteAndSnippet();
@@ -816,8 +841,9 @@
     if (!session || !session.visitor) return;
     if (checkAndEnforceOfficeHoursExpiry()) return;
     const nowIso = new Date().toISOString();
+    const allowedOutside = isOutsideAllowed();
 
-    if (!inside) {
+    if (!inside && !allowedOutside) {
       const localExit = new Date(nowIso).toLocaleString('en-IN', {
         timeZone: 'Asia/Kolkata',
         year: 'numeric',
@@ -912,6 +938,11 @@
         .then((data) => {
           if (data && data.visitor) {
             session.visitor = data.visitor;
+            if (activeCampusMap && activeCampusMap.config) {
+              activeCampusMap.config.allowOutsideCampusMap = Boolean(data.allowOutsideAccess);
+            }
+            campusRangeBadge.textContent = data.insideCampus ? 'Inside Campus' : 'Outside Campus (Allowed)';
+            campusRangeBadge.className = 'pill pill-online';
             localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(session));
           }
         })

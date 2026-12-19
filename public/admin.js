@@ -41,6 +41,7 @@
   const setOfficeEnd = document.getElementById('set-office-end');
   const setLat = document.getElementById('set-lat');
   const setLng = document.getElementById('set-lng');
+  const setAllowOutside = document.getElementById('set-allow-outside');
   const settingsStatus = document.getElementById('settings-status');
 
   // Map Editor
@@ -140,6 +141,7 @@
     setOfficeEnd.value = cfg.officeEnd || '18:00';
     setLat.value = cfg.originLat ?? 19.1315;
     setLng.value = cfg.originLng ?? 72.9146;
+    setAllowOutside.checked = Boolean(cfg.allowOutsideCampusMap);
   }
 
   async function loadMapBundle() {
@@ -219,6 +221,7 @@
         officeEnd: setOfficeEnd.value.trim(),
         originLat: Number(setLat.value),
         originLng: Number(setLng.value),
+        allowOutsideCampusMap: setAllowOutside.checked,
       }),
     });
     if (!res.ok) {
@@ -580,7 +583,7 @@
     }
 
     if (!data.visitors || data.visitors.length === 0) {
-      visitorsTbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--ink-muted);padding:1.5rem;">No visitors recorded yet.</td></tr>`;
+      visitorsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--ink-muted);padding:1.5rem;">No visitors recorded yet.</td></tr>`;
       return;
     }
 
@@ -598,6 +601,8 @@
         const exitHtml = v.exit_time_local
           ? escapeHtml(v.exit_time_local)
           : `<span style="color:var(--primary);font-weight:600;">Inside</span>`;
+        const allowOutside = Boolean(v.allow_outside_access);
+        const toggleBtnHtml = `<button type="button" class="btn btn-sm ${allowOutside ? 'btn-warn' : 'btn-outline'} toggle-outside-btn" data-vid="${escapeHtml(v.id)}" data-allow="${allowOutside ? '0' : '1'}">${allowOutside ? 'Outside Allowed ✓' : 'Allow Outside'}</button>`;
 
         return `
           <tr>
@@ -609,10 +614,27 @@
             <td>${escapeHtml(v.entry_time_local)}</td>
             <td>${exitHtml}</td>
             <td><span class="status-tag status-${escapeHtml(v.status)}">${escapeHtml(statusLabel(v.status))}</span></td>
+            <td>${toggleBtnHtml}</td>
           </tr>
         `;
       })
       .join('');
+
+    visitorsTbody.querySelectorAll('button.toggle-outside-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const vid = btn.dataset.vid;
+        const allow = btn.dataset.allow === '1';
+        const res = await fetch(`/api/admin/visitors/${encodeURIComponent(vid)}/outside-access`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ allow }),
+        });
+        if (res.ok) {
+          await refreshVisitors();
+          loadAuditLogs();
+        }
+      });
+    });
 
     visitorsTbody.querySelectorAll('img.selfie-thumb').forEach((img) => {
       img.addEventListener('click', () => {

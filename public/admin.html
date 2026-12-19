@@ -106,6 +106,7 @@
                   <th>Entry Time</th>
                   <th>Exit Time</th>
                   <th>Status</th>
+                  <th>Map Access</th>
                 </tr>
               </thead>
               <tbody id="visitors-tbody"></tbody>
@@ -193,6 +194,13 @@
             <div class="form-group" style="margin:0;">
               <label for="set-lng">Map Center Longitude</label>
               <input type="text" id="set-lng" required>
+            </div>
+            <div class="form-group" style="margin:0;grid-column:1 / -1;">
+              <label style="display:flex;align-items:center;gap:0.55rem;cursor:pointer;">
+                <input type="checkbox" id="set-allow-outside" style="width:18px;height:18px;">
+                <span>Allow visitors outside the campus boundary to access the campus map</span>
+              </label>
+              <span class="hint">When enabled, visitors whose GPS is outside campus can still view the IIT Bombay route map instead of being locked out.</span>
             </div>
             <div style="grid-column:1 / -1;display:flex;align-items:center;gap:0.75rem;">
               <button type="submit" class="btn btn-primary">Save College Settings</button>
