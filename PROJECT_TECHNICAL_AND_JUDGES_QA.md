@@ -119,7 +119,7 @@ NAV separates public guest operations from administrative governance across two 
 
 ### 2.7 Dead-Zone Caching, Store-and-Forward Sync & Rendering Optimizations
 * **Radial Dead-Zone Detection (`getDeadZoneAt`):** Computes Euclidean distance $\sqrt{(x - x_{dz})^2 + (y - y_{dz})^2} \le r_{dz}$ against pre-mapped basement/low-signal zones (`Central Library Basement`, `LHC Lower Wing`).
-* **Service Worker Caching Theory (`public/sw.js`, `nav-campus-v16`, `nav-iitb-tiles-v3`):**
+* **Service Worker Caching Theory (`public/sw.js`, `nav-campus-v17`, `nav-iitb-tiles-v3`):**
   * **Network-First with Cache Fallback** for core app assets (fresh updates when online, instant launch offline).
   * **Cache-First with Background Revalidation** for Esri map tiles (`arcgisonline.com` / `basemaps.cartocdn.com`) so previously viewed campus regions load instantaneously with zero cellular signal.
   * **Strict Network-Only Pass-Through** for `/api/*` and `/admin*` so Admin dashboards and visitor database mutations are never served stale.
@@ -133,19 +133,43 @@ NAV separates public guest operations from administrative governance across two 
 
 ---
 
-## 3. Storage Architecture & Complete Database Schema
+## 3. Database Engine, Storage Theory & Complete Schema
 
-### 3.1 Storage Tiers Overview
+### 3.1 Which Database We Used & Why
+NAV uses **SQLite 3** on the backend via Node.js `24.x`'s built-in **`node:sqlite` (`DatabaseSync`)** engine, paired with **browser `localStorage` and Service Worker Cache Storage** on the client device for offline resilience.
+
+* **Why Embedded SQLite (`node:sqlite`) instead of an external database server for this stage?**
+  1. **Zero-Config Embedded ACID Engine:** SQLite runs inside the Node.js process with zero external TCP round-trips, zero native C++ compilation failures (`node:sqlite` is built directly into Node `24.x`), and full ACID transaction guarantees (**Atomicity, Consistency, Isolation, Durability**).
+  2. **Sub-Millisecond Reads:** Campus map configs, geofence checks, and visitor queries execute in local memory/SSD I/O (`< 1 ms`), keeping check-in and map loads instantaneous.
+  3. **Seamless Cloud Migration Path:** `src/db.js` encapsulates every SQL operation inside clean repository functions (`createVisitor`, `updateVisitorLocation`, `getPublishedMap`, etc.), allowing a drop-in swap to **PostgreSQL + PostGIS** for multi-region cloud deployments without rewriting frontend or API routes.
+
+### 3.2 Database Engineering & Theory Concepts Used (`src/db.js`)
+1. **Write-Ahead Logging (`PRAGMA journal_mode = WAL`):**
+   * In classic rollback-journal databases, a writer locks the entire database file and blocks all readers until the write finishes.
+   * With **WAL (Write-Ahead Logging)**, new writes are appended sequentially to `nav.db-wal` (coordinated via shared-memory index `nav.db-shm`) instead of overwriting the main `nav.db` B-tree pages in place.
+   * **Result:** Multiple visitors checking in (`INSERT`/`UPDATE`) and the Admin dashboard polling live visitor positions (`SELECT` every `3s`) run **concurrently without read/write lock contention**.
+2. **Referential Integrity & Cascading Constraints (`PRAGMA foreign_keys = ON`):**
+   * Child tables (`users`, `map_versions`, `qr_codes`, `visitors`, `visit_works`) declare explicit `FOREIGN KEY (...) REFERENCES ... ON DELETE CASCADE` constraints so orphaned records cannot exist if an institution or visitor record is removed.
+3. **Hybrid Relational + Semi-Structured JSON Data Modeling:**
+   * High-frequency, searchable operational fields (`visitors`, `visit_works`, `users`, `audit_logs`) are stored in **normalized 3NF relational columns** for fast `WHERE`/`LIKE`/`ORDER BY` queries.
+   * Dynamic spatial graphs and map layouts (`boundary_polygon_json`, `dead_zones_json`, `draft_map_json`, `published_map_json`, `snapshot_json`) are stored as **JSON documents** inside `institutions` and `map_versions` so college admins can add/move buildings and publish new map versions dynamically without `ALTER TABLE` schema migrations.
+4. **Parameterized Prepared Statements (100% SQL Injection Immunity):**
+   * Every query uses `db.prepare('... ? ...').run/get/all(...)` positional parameter binding. User inputs (`name`, `phone`, `workTitle`, `search`) are bound strictly as data values and never concatenated into SQL strings.
+5. **Local vs. Vercel Serverless Persistence Model:**
+   * **Local Machine:** Persists permanently on disk at `data/nav.db` (`+ nav.db-wal`, `nav.db-shm`).
+   * **Vercel Serverless (`process.env.VERCEL`):** Runs in `/tmp/nav-data/nav.db` inside the serverless container, auto-initializing schema and seeding `INST-COLLEGE` (`IIT Bombay`) on cold start. For permanent multi-instance cloud state across deployments, PostgreSQL + PostGIS (or managed SQLite/LibSQL) replaces the file path in `src/db.js`.
+
+### 3.3 Storage Tiers Overview
 
 | Tier | Technology | Storage Target | Persistence Scope |
 |---|---|---|---|
-| **Backend RDBMS (Local)** | `node:sqlite` (`WAL` mode) | `data/nav.db` (+ `-wal`, `-shm`) | Persistent across local restarts. |
-| **Backend RDBMS (Vercel)** | `node:sqlite` (`WAL` mode) | `/tmp/nav-data/nav.db` | Warm-container persistent; auto-seeded on cold start (maps cleanly to PostgreSQL/PostGIS for multi-region cloud). |
+| **Backend RDBMS (Local)** | **SQLite 3** via `node:sqlite` (`WAL` mode) | `data/nav.db` (+ `-wal`, `-shm`) | Persistent across local restarts. |
+| **Backend RDBMS (Vercel)** | **SQLite 3** via `node:sqlite` (`WAL` mode) | `/tmp/nav-data/nav.db` | Warm-container persistent; auto-seeded on cold start (swappable to PostgreSQL/PostGIS). |
 | **Browser Key-Value** | `localStorage` | `nav_visitor_session_v4`, `nav_campus_map_cache_v4`, `nav_work_snippet_v4`, `nav_sync_queue_v4` | Persists across browser reloads & offline periods on visitor device. |
-| **Browser Cache Storage** | Service Worker Cache API | `nav-campus-v16` (App Shell), `nav-iitb-tiles-v3` (Esri Tiles) | Offline PWA shell + map tile storage. |
+| **Browser Cache Storage** | Service Worker Cache API | `nav-campus-v17` (App Shell), `nav-iitb-tiles-v3` (Esri Tiles) | Offline PWA shell + map tile storage. |
 
-### 3.2 Relational Tables (`src/db.js`, 7 Tables)
-1. **`institutions`:** Stores `id` (`INST-COLLEGE`), `slug`, `name`, `short_name`, map origin coordinates, `boundary_polygon_json`, `dead_zones_json`, `published_version`, `draft_map_json`, and `published_map_json`.
+### 3.4 Relational Tables (`src/db.js`, 7 Tables)
+1. **`institutions`:** Stores `id` (`INST-COLLEGE`), `slug`, `name`, `short_name`, map origin coordinates (`origin_lat`, `origin_lng`), `boundary_polygon_json`, `dead_zones_json`, `published_version`, `draft_map_json`, and `published_map_json`.
 2. **`users`:** Stores `id`, `institution_id`, unique `email`, `name`, `role` (`college_admin`), and salted `scrypt` `password_hash`. *(Default seeded demo Admin: `admin@college.edu` / `College@2026`.)*
 3. **`map_versions`:** Immutable snapshots (`version_number`, `status`, `snapshot_json`, `published_by`, `created_at`) for version history.
 4. **`qr_codes`:** Gate/poster QR metadata (`id`, `label`, `target_mode`, `target_node`).
@@ -183,10 +207,10 @@ We combine five complementary algorithms:
 5. **Weighted Token Scoring** (`resolveWorkSelection`) so free-text visitor queries and minor typos map cleanly to the right department/building.
 
 ### Q2. Explain how data is stored locally vs. in the cloud, and what happens if internet drops.
-Server-side relational data lives in **SQLite (`node:sqlite` in WAL mode)** across 7 normalized tables (`institutions`, `users`, `map_versions`, `qr_codes`, `visitors`, `visit_works`, `audit_logs`) — stored in `data/nav.db` locally and `/tmp/nav-data/nav.db` on Vercel serverless (ready to swap to PostgreSQL/PostGIS via `src/db.js`). On the visitor's phone, **Service Worker Cache API** stores the PWA shell (`nav-campus-v16`) and Esri tiles (`nav-iitb-tiles-v3`), while **`localStorage`** preserves the active pass, `760px` PNG work-range snippet, and an offline store-and-forward sync queue so basements/dead zones never interrupt navigation.
+Server-side relational data lives in **SQLite 3 (`node:sqlite` in WAL mode)** across 7 normalized tables (`institutions`, `users`, `map_versions`, `qr_codes`, `visitors`, `visit_works`, `audit_logs`) — stored in `data/nav.db` locally and `/tmp/nav-data/nav.db` on Vercel serverless (ready to swap to PostgreSQL/PostGIS via `src/db.js`). On the visitor's phone, **Service Worker Cache API** stores the PWA shell (`nav-campus-v17`) and Esri tiles (`nav-iitb-tiles-v3`), while **`localStorage`** preserves the active pass, `760px` PNG work-range snippet, and an offline store-and-forward sync queue so basements/dead zones never interrupt navigation.
 
 ### Q3. How are passwords, sessions, and APIs secured against breaches?
-Admin passwords use per-user `16`-byte salted **`scrypt` (`64`-byte KDF)** verified via **`crypto.timingSafeEqual`**. Sessions use stateless **`HMAC-SHA256`** signed **`HttpOnly; SameSite=Strict`** cookies (`8`-hour TTL, `jti` sign-out revocation) paired with **session-bound `x-csrf-token` headers**, **5-attempt/15-minute login lockout (`429`)**, **`script-src 'self'` CSP**, **`X-Frame-Options: DENY`**, **visitor-scoped HMAC tokens** (`x-visitor-token`), and **CSV formula-injection escaping**. Default demo Admin login is `admin@college.edu` / `College@2026`, rotatable live via **Security & Logs**.
+Admin passwords use per-user `16`-byte salted **`scrypt` (`64`-byte KDF)** verified via **`crypto.timingSafeEqual`**. Sessions use stateless **`HMAC-SHA256`** signed **`HttpOnly; SameSite=Strict`** cookies (`8`-hour TTL, `jti` sign-out revocation) paired with **session-bound `x-csrf-token` headers**, **5-attempt/15-minute login lockout (`429`)**, **`script-src 'self'` CSP**, **`X-Frame-Options: DENY`**, **visitor-scoped HMAC tokens** (`x-visitor-token`), and **CSV formula-injection escaping**. Default demo Admin login is `admin@college.edu` / `College@2026`, rotatable live via **Change Password**.
 
 ### Q4. What happens when a visitor is outside campus—and how do you handle crowded events like Techfest?
 By default, an outside visitor is blocked both visually by a **centered, non-dismissible error modal** (`#outside-error-dialog`, blocking `Escape` and form access) and server-side (`HTTP 403 outsideCampusBlocked`). During large events like **Techfest, Mood Indigo, or Convocation** when visitors queue outside the gate, the Admin flips the **Techfest / Event Mode** toggle switch (`allowOutsideCampusMap`) in the Admin header or Overview. Waiting visitor screens poll `/api/campus` every `6s` and unlock automatically without a page refresh.
