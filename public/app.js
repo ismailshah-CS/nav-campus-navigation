@@ -27,6 +27,7 @@
 
   const selfieBox = document.getElementById('selfie-box');
   const selfieVideo = document.getElementById('selfie-video');
+  const faceOverlay = document.getElementById('face-overlay');
   const selfiePreviewImg = document.getElementById('selfie-preview-img');
   const selfiePlaceholder = document.getElementById('selfie-placeholder');
   const selfieGeoMeta = document.getElementById('selfie-geo-meta');
@@ -34,6 +35,7 @@
   const btnCaptureSelfie = document.getElementById('btn-capture-selfie');
   const btnRetakeSelfie = document.getElementById('btn-retake-selfie');
   const selfieDataInput = document.getElementById('selfie-data-input');
+  const selfieFaceVerified = document.getElementById('selfie-face-verified');
   const selfieErrorEl = document.getElementById('selfie-error');
 
   const checkinForm = document.getElementById('checkin-form');
@@ -105,6 +107,9 @@
   let cameraStream = null;
   let selfieMeta = null;
   let visitorTrail = [];
+  let faceDetectTimer = null;
+  let faceDetectedNow = false;
+  let faceDetectBusy = false;
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -203,13 +208,49 @@
 
   // ---------- MANDATORY LIVE CAMERA SELFIE ----------
 
+  function drawFaceGuide(result) {
+    if (!faceOverlay) return;
+    const vw = selfieVideo.videoWidth || 320;
+    const vh = selfieVideo.videoHeight || 240;
+    if (faceOverlay.width !== vw) faceOverlay.width = vw;
+    if (faceOverlay.height !== vh) faceOverlay.height = vh;
+    const ctx = faceOverlay.getContext('2d');
+    ctx.clearRect(0, 0, vw, vh);
+
+    const detected = Boolean(result && result.detected);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = detected ? '#22c55e' : '#f59e0b';
+    if (detected && result.box) {
+      const b = result.box;
+      ctx.strokeRect(b.x, b.y, b.width, b.height);
+    } else {
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.ellipse(vw / 2, vh / 2, vw * 0.22, vh * 0.34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
   function stopCamera() {
+    if (faceDetectTimer) {
+      clearInterval(faceDetectTimer);
+      faceDetectTimer = null;
+    }
+    faceDetectedNow = false;
+    faceDetectBusy = false;
+    if (faceOverlay) {
+      const ctx = faceOverlay.getContext('2d');
+      ctx.clearRect(0, 0, faceOverlay.width, faceOverlay.height);
+      faceOverlay.hidden = true;
+    }
     if (cameraStream) {
       cameraStream.getTracks().forEach((t) => t.stop());
       cameraStream = null;
     }
     selfieVideo.srcObject = null;
     selfieVideo.hidden = true;
+    btnCaptureSelfie.disabled = true;
   }
 
   async function startCameraStream() {
@@ -217,6 +258,7 @@
       selfieGeoMeta.textContent = 'Camera is not supported on this browser. Please use a mobile/laptop browser with camera.';
       return;
     }
+    stopCamera();
     try {
       cameraStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
@@ -224,12 +266,36 @@
       });
       selfieVideo.srcObject = cameraStream;
       selfieVideo.hidden = false;
+      if (faceOverlay) faceOverlay.hidden = false;
       selfiePreviewImg.hidden = true;
       selfiePlaceholder.hidden = true;
       btnCaptureSelfie.hidden = false;
+      btnCaptureSelfie.disabled = true;
       btnStartCamera.hidden = true;
       btnRetakeSelfie.hidden = true;
-      selfieGeoMeta.textContent = 'Camera ready — look at the camera and tap "Click Selfie".';
+      selfieFaceVerified.value = 'false';
+      faceDetectedNow = false;
+      selfieGeoMeta.textContent = 'Detecting face… Please face the camera in clear light.';
+
+      faceDetectTimer = setInterval(async () => {
+        if (faceDetectBusy || !selfieVideo.videoWidth || selfieVideo.hidden) return;
+        if (!window.NAV_FACE_DETECT || typeof window.NAV_FACE_DETECT.detectFaceInVideo !== 'function') return;
+        faceDetectBusy = true;
+        try {
+          const result = await window.NAV_FACE_DETECT.detectFaceInVideo(selfieVideo);
+          if (!cameraStream || selfieVideo.hidden) return;
+          faceDetectedNow = Boolean(result && result.detected);
+          btnCaptureSelfie.disabled = !faceDetectedNow;
+          drawFaceGuide(result);
+          if (faceDetectedNow) {
+            selfieGeoMeta.textContent = 'Face detected — tap "Click Selfie" now.';
+          } else {
+            selfieGeoMeta.textContent = (result && result.reason) || 'No face detected. Position your face clearly in the oval.';
+          }
+        } finally {
+          faceDetectBusy = false;
+        }
+      }, 180);
     } catch {
       selfieGeoMeta.textContent = 'Camera access was blocked. Please allow camera permission and tap "Allow Camera".';
     }
@@ -238,7 +304,10 @@
   btnStartCamera.addEventListener('click', startCameraStream);
 
   btnCaptureSelfie.addEventListener('click', () => {
-    if (!selfieVideo.videoWidth) return;
+    if (!selfieVideo.videoWidth || !faceDetectedNow) {
+      selfieGeoMeta.textContent = 'Face not detected. Please look at the camera first.';
+      return;
+    }
     const W = 480;
     const H = 360;
     const c = document.createElement('canvas');
@@ -273,11 +342,13 @@
 
     const dataUrl = c.toDataURL('image/jpeg', 0.85);
     selfieDataInput.value = dataUrl;
+    selfieFaceVerified.value = 'true';
     selfieMeta = {
       lat: currentCoords.lat,
       lng: currentCoords.lng,
       capturedAt: now.toISOString(),
       localTime,
+      faceVerified: true,
     };
 
     selfiePreviewImg.src = dataUrl;
@@ -294,6 +365,7 @@
 
   btnRetakeSelfie.addEventListener('click', () => {
     selfieDataInput.value = '';
+    selfieFaceVerified.value = 'false';
     selfieMeta = null;
     selfieBox.classList.remove('captured');
     selfiePreviewImg.hidden = true;
@@ -655,7 +727,7 @@
       return;
     }
 
-    if (!selfieDataInput.value) {
+    if (!selfieDataInput.value || selfieFaceVerified.value !== 'true') {
       selfieErrorEl.classList.add('visible');
       if (!firstInvalid) firstInvalid = btnStartCamera;
     }
@@ -693,6 +765,7 @@
         locationSource: 'gps',
         entryTime: new Date().toISOString(),
         selfieData: selfieDataInput.value,
+        faceVerified: selfieFaceVerified.value === 'true',
         selfieLat: selfieMeta ? selfieMeta.lat : currentCoords.lat,
         selfieLng: selfieMeta ? selfieMeta.lng : currentCoords.lng,
         selfieCapturedAt: selfieMeta ? selfieMeta.capturedAt : new Date().toISOString(),
@@ -1102,12 +1175,14 @@
     selectedWorkDisplay.textContent = 'Choose Admission, Results, or type your work…';
     btnOpenShutter.classList.remove('has-value');
     selfieDataInput.value = '';
+    selfieFaceVerified.value = 'false';
     selfieMeta = null;
     selfieBox.classList.remove('captured');
     selfiePreviewImg.hidden = true;
     selfiePlaceholder.hidden = false;
     btnStartCamera.hidden = false;
     btnCaptureSelfie.hidden = true;
+    btnCaptureSelfie.disabled = true;
     btnRetakeSelfie.hidden = true;
     showView('checkin');
     requestLiveGps();

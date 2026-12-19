@@ -216,6 +216,7 @@ app.post('/api/visitors', (req, res) => {
     locationSource,
     entryTime,
     selfieData,
+    faceVerified,
     selfieLat,
     selfieLng,
     selfieCapturedAt,
@@ -250,6 +251,9 @@ app.post('/api/visitors', (req, res) => {
   }
   if (!selfieData || typeof selfieData !== 'string' || !selfieData.startsWith('data:image/')) {
     return res.status(400).json({ error: 'Camera selfie is required before check-in.' });
+  }
+  if (faceVerified !== true) {
+    return res.status(400).json({ error: 'Live face detection is required before capturing the selfie.' });
   }
 
   const resolvedWork = campus.resolveWorkSelection(workTitle, workId, campusMap);

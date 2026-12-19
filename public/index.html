@@ -63,6 +63,7 @@
               <div class="selfie-grid">
                 <div class="selfie-viewport">
                   <video id="selfie-video" autoplay playsinline muted hidden></video>
+                  <canvas id="face-overlay" class="face-overlay" hidden></canvas>
                   <img id="selfie-preview-img" alt="Your live gate selfie" hidden>
                   <span id="selfie-placeholder">Camera permission is required to take your live selfie.</span>
                 </div>
@@ -72,13 +73,14 @@
                   </div>
                   <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
                     <button type="button" id="btn-start-camera" class="btn btn-sm btn-primary">Allow Camera</button>
-                    <button type="button" id="btn-capture-selfie" class="btn btn-sm btn-primary" hidden>Click Selfie</button>
+                    <button type="button" id="btn-capture-selfie" class="btn btn-sm btn-primary" disabled hidden>Click Selfie</button>
                     <button type="button" id="btn-retake-selfie" class="btn btn-sm btn-secondary" hidden>Retake Selfie</button>
                   </div>
                 </div>
               </div>
             </div>
             <input type="hidden" id="selfie-data-input" name="selfieData">
+            <input type="hidden" id="selfie-face-verified" value="false">
             <div id="selfie-error" class="error-msg">
               <span role="img" aria-label="Error">⚠</span> Please allow camera access and click a live selfie.
             </div>
@@ -345,6 +347,7 @@
   </dialog>
 
   <script src="/shared/campus-data.js"></script>
+  <script src="/face-detect.js"></script>
   <script src="/map-engine.js"></script>
   <script src="/app.js"></script>
 </body>

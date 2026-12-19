@@ -124,6 +124,23 @@ test('visitor-only routes, customizable admin settings, office-hours lockout, an
   });
   assert.equal(noGps.status, 400);
 
+  // Reject selfie without faceVerified === true
+  const noFaceRes = await fetch(`${baseUrl}/api/visitors`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'No Face Visitor',
+      originFrom: 'Pune',
+      phone: '9876543210',
+      workTitle: 'Admission — Commerce Stream',
+      lat: 19.1253,
+      lng: 72.9175,
+      selfieData: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      faceVerified: false,
+    }),
+  });
+  assert.equal(noFaceRes.status, 400);
+
   const okRes = await fetch(`${baseUrl}/api/visitors`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -137,6 +154,7 @@ test('visitor-only routes, customizable admin settings, office-hours lockout, an
       lat: 19.1253,
       lng: 72.9175,
       selfieData: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      faceVerified: true,
       entryTime: new Date().toISOString(),
     }),
   });

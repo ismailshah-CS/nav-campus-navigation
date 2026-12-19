@@ -1,10 +1,11 @@
-const CACHE_NAME = 'nav-campus-v12';
+const CACHE_NAME = 'nav-campus-v13';
 const TILE_CACHE = 'nav-iitb-tiles-v3';
 
 const APP_SHELL = [
   '/',
   '/index.html',
   '/styles.css',
+  '/face-detect.js',
   '/app.js',
   '/map-engine.js',
   '/shared/campus-data.js',
