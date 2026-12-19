@@ -4,6 +4,13 @@
   const adminCollegeHeading = document.getElementById('admin-college-heading');
   const adminUserSubtitle = document.getElementById('admin-user-subtitle');
   const btnLogout = document.getElementById('btn-logout');
+  const headerOutsidePill = document.getElementById('header-outside-pill');
+  const headerOutsideText = document.getElementById('header-outside-text');
+  const outsideModeBanner = document.getElementById('outside-mode-banner');
+  const outsideModeBadge = document.getElementById('outside-mode-badge');
+  const quickOutsideToggle = document.getElementById('quick-outside-toggle');
+  const quickOutsideLabel = document.getElementById('quick-outside-label');
+  const quickOutsideFeedback = document.getElementById('quick-outside-feedback');
 
   const kpiVersion = document.getElementById('kpi-version');
   const kpiMapCounts = document.getElementById('kpi-map-counts');
@@ -146,6 +153,80 @@
 
   btnCloseSelfieModal.addEventListener('click', () => selfieModal.close());
 
+  function syncOutsideAccessUi(allowed, feedbackText) {
+    const isOpen = Boolean(allowed);
+    if (setAllowOutside) setAllowOutside.checked = isOpen;
+    if (quickOutsideToggle) quickOutsideToggle.checked = isOpen;
+    if (outsideModeBanner) outsideModeBanner.classList.toggle('is-open', isOpen);
+    if (outsideModeBadge) {
+      outsideModeBadge.textContent = isOpen ? 'OPEN (Techfest / Outside Visitors Allowed)' : 'Restricted (Inside Campus Only)';
+      outsideModeBadge.className = `status-tag ${isOpen ? 'status-active' : 'status-exited'}`;
+    }
+    if (quickOutsideLabel) {
+      quickOutsideLabel.textContent = isOpen ? 'Outside Access: ON' : 'Allow Outside Visitors';
+    }
+    if (headerOutsidePill) {
+      headerOutsidePill.classList.toggle('on', isOpen);
+      headerOutsidePill.classList.toggle('off', !isOpen);
+      headerOutsidePill.setAttribute('aria-pressed', isOpen ? 'true' : 'false');
+    }
+    if (headerOutsideText) {
+      headerOutsideText.textContent = isOpen ? 'Techfest / Outside: ON' : 'Outside Access: OFF';
+    }
+    if (feedbackText !== undefined && quickOutsideFeedback) {
+      quickOutsideFeedback.textContent = feedbackText;
+    }
+  }
+
+  async function toggleGlobalOutsideAccess(allow) {
+    if (quickOutsideToggle) quickOutsideToggle.disabled = true;
+    if (headerOutsidePill) headerOutsidePill.disabled = true;
+    if (quickOutsideFeedback) quickOutsideFeedback.textContent = 'Updating live gate setting…';
+
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ allowOutsideCampusMap: Boolean(allow) }),
+      });
+      if (res.status === 401) {
+        window.location.href = '/admin/login';
+        return;
+      }
+      if (!res.ok) {
+        syncOutsideAccessUi(!allow, 'Could not update outside access setting. Please try again.');
+        return;
+      }
+      mapBundle = await res.json();
+      const updatedAllowed = Boolean(mapBundle.publishedMap?.config?.allowOutsideCampusMap);
+      syncOutsideAccessUi(
+        updatedAllowed,
+        updatedAllowed
+          ? 'Live now: Visitors standing outside campus can submit the form and view the map.'
+          : 'Live now: Only visitors inside campus can validate the form.'
+      );
+      loadAuditLogs();
+    } catch {
+      syncOutsideAccessUi(!allow, 'Network error while updating outside access toggle.');
+    } finally {
+      if (quickOutsideToggle) quickOutsideToggle.disabled = false;
+      if (headerOutsidePill) headerOutsidePill.disabled = false;
+    }
+  }
+
+  if (quickOutsideToggle) {
+    quickOutsideToggle.addEventListener('change', () => {
+      toggleGlobalOutsideAccess(quickOutsideToggle.checked);
+    });
+  }
+
+  if (headerOutsidePill) {
+    headerOutsidePill.addEventListener('click', () => {
+      const currentlyOpen = Boolean(mapBundle?.publishedMap?.config?.allowOutsideCampusMap);
+      toggleGlobalOutsideAccess(!currentlyOpen);
+    });
+  }
+
   function populateSettingsForm(cfg) {
     setName.value = cfg.name || '';
     setShort.value = cfg.shortName || '';
@@ -156,7 +237,7 @@
     setOfficeEnd.value = cfg.officeEnd || '18:00';
     setLat.value = cfg.originLat ?? 19.1315;
     setLng.value = cfg.originLng ?? 72.9146;
-    setAllowOutside.checked = Boolean(cfg.allowOutsideCampusMap);
+    syncOutsideAccessUi(Boolean(cfg.allowOutsideCampusMap));
   }
 
   async function loadMapBundle() {

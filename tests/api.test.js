@@ -198,7 +198,7 @@ test('visitor-only routes, customizable admin settings, office-hours lockout, an
   assert.equal(outsideOkData.canAccessMap, true);
   assert.equal(outsideOkData.allowOutsideAccess, true);
 
-  // College-wide setting allowOutsideCampusMap = true
+  // College-wide setting allowOutsideCampusMap = true (quick Techfest / event toggle)
   const setAllowRes = await fetch(`${baseUrl}/api/admin/settings`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
@@ -207,13 +207,18 @@ test('visitor-only routes, customizable admin settings, office-hours lockout, an
   assert.equal(setAllowRes.status, 200);
   const campusCfg = await (await fetch(`${baseUrl}/api/campus`)).json();
   assert.equal(campusCfg.config.allowOutsideCampusMap, true);
+  assert.equal(campusCfg.config.shortName, 'IIT Bombay');
 
-  // Restore college-wide setting to false
-  await fetch(`${baseUrl}/api/admin/settings`, {
+  // Toggle back OFF cleanly preserves college config
+  const setDisallowRes = await fetch(`${baseUrl}/api/admin/settings`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
     body: JSON.stringify({ allowOutsideCampusMap: false }),
   });
+  assert.equal(setDisallowRes.status, 200);
+  const campusCfgOff = await (await fetch(`${baseUrl}/api/campus`)).json();
+  assert.equal(campusCfgOff.config.allowOutsideCampusMap, false);
+  assert.equal(campusCfgOff.config.shortName, 'IIT Bombay');
 
   // 6. Force entry_time to yesterday -> server must reject with 403 officeHoursExpired
   db.prepare('UPDATE visitors SET entry_time = ? WHERE id = ?').run('2026-12-18T05:00:00.000Z', vid);

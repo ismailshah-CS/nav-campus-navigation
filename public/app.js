@@ -538,8 +538,8 @@
     } else if (allowedOutside) {
       setGpsBanner(
         'gps-ok',
-        'Live Location Verified (Outside Campus Allowed)',
-        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) — Admin has enabled outside-campus map access.`
+        'Live Location Verified (Event / Outside Access Enabled)',
+        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) — Admin has enabled outside-campus access for visitors.`
       );
       btnSubmitCheckin.disabled = false;
       btnSubmitCheckin.textContent = 'Show My Campus Map';
@@ -1276,5 +1276,23 @@
     requestLiveGps();
     startCameraStream();
     updateNetworkAndOfflineUI();
+
+    setInterval(async () => {
+      if (!navigator.onLine || !currentCoords.verified || viewCheckin.hidden) return;
+      try {
+        const res = await fetch('/api/campus', { cache: 'no-store' });
+        if (!res.ok) return;
+        const fresh = await res.json();
+        const prevAllowed = Boolean(activeCampusMap?.config?.allowOutsideCampusMap);
+        const nextAllowed = Boolean(fresh?.config?.allowOutsideCampusMap);
+        activeCampusMap = fresh;
+        localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(fresh));
+        if (prevAllowed !== nextAllowed) {
+          applyGpsPosition(currentCoords.lat, currentCoords.lng);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    }, 6000);
   })();
 })();
