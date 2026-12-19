@@ -534,6 +534,7 @@
       this.isDragging = false;
       this.dragMoved = false;
       this.lastPointer = null;
+      this._rafPending = false;
       this._bindEvents();
     }
 
@@ -626,17 +627,22 @@
     }
 
     render() {
-      if (!this.state) return;
-      const ctx = this.ctx;
-      ctx.save();
-      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.translate(this.panX, this.panY);
-      ctx.scale(this.zoom, this.zoom);
-      drawCampusScene(ctx, this.state, {
-        ...this.options,
-        onAsyncImageReady: () => this.render(),
+      if (!this.state || this._rafPending) return;
+      this._rafPending = true;
+      requestAnimationFrame(() => {
+        this._rafPending = false;
+        if (!this.state) return;
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.translate(this.panX, this.panY);
+        ctx.scale(this.zoom, this.zoom);
+        drawCampusScene(ctx, this.state, {
+          ...this.options,
+          onAsyncImageReady: () => this.render(),
+        });
+        ctx.restore();
       });
-      ctx.restore();
     }
   }
 

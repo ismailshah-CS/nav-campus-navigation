@@ -94,6 +94,7 @@
   let selectedBuildingId = null;
   let edgeStartNode = null;
   let lastVisitors = [];
+  let lastVisitorsHash = '';
   let signingOut = false;
   let pollTimer = null;
 
@@ -707,8 +708,8 @@
     );
   }
 
-  async function refreshVisitors() {
-    if (signingOut) return;
+  async function refreshVisitors(forceRender = false) {
+    if (signingOut || (document.hidden && !forceRender)) return;
     try {
       const params = new URLSearchParams();
       if (dbStatusFilter.value !== 'all') params.set('status', dbStatusFilter.value);
@@ -729,6 +730,14 @@
       lastVisitors = data.visitors || [];
 
       renderRadar();
+
+      const nextHash = JSON.stringify({
+        q: dbSearch.value.trim(),
+        s: dbStatusFilter.value,
+        rows: lastVisitors.map((v) => `${v.id}:${v.status}:${v.current_work}:${v.allow_outside_access}:${v.exit_time || ''}`),
+      });
+      if (!forceRender && nextHash === lastVisitorsHash) return;
+      lastVisitorsHash = nextHash;
 
     if (!data.visitors || data.visitors.length === 0) {
       visitorsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--ink-muted);padding:1.5rem;">No visitors recorded yet.</td></tr>`;

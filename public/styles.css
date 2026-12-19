@@ -1479,3 +1479,56 @@ body.visitor-warm .btn-primary:hover {
 .event-pill.on .event-pill-dot {
   background: #bbf7d0;
 }
+
+/* Modal scroll containment & centered outside-campus error alert */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.outside-alert-dialog {
+  margin: auto;
+  width: min(92vw, 430px);
+  padding: 1.75rem 1.4rem 1.55rem;
+  border-radius: 20px;
+  border: 2px solid #ef4444;
+  background: #ffffff;
+  color: #1f2937;
+  text-align: center;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 0.35);
+}
+
+.outside-alert-dialog::backdrop {
+  background: rgb(15 23 42 / 0.58);
+  backdrop-filter: blur(4px);
+}
+
+.outside-alert-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 0.85rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  display: grid;
+  place-items: center;
+  font-size: 1.65rem;
+  font-weight: 800;
+}
+
+.outside-alert-dialog h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.3rem;
+  color: #991b1b;
+}
+
+.outside-alert-dialog p {
+  margin: 0 0 1.2rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: #4b5563;
+}

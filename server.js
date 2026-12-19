@@ -1,6 +1,7 @@
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const express = require('express');
 const QRCode = require('qrcode');
 
@@ -12,6 +13,53 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!accept.includes('gzip') || req.method === 'HEAD') return next();
+  const origWrite = res.write.bind(res);
+  const origEnd = res.end.bind(res);
+  const chunks = [];
+  let skipCompression = false;
+
+  res.write = (chunk, encoding, cb) => {
+    if (skipCompression) return origWrite(chunk, encoding, cb);
+    if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    if (typeof cb === 'function') cb();
+    return true;
+  };
+
+  res.end = (chunk, encoding, cb) => {
+    if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    const ct = String(res.getHeader('Content-Type') || '');
+    const compressible = /json|text\/|javascript|svg\+xml/i.test(ct);
+    const body = chunks.length ? Buffer.concat(chunks) : Buffer.alloc(0);
+    if (
+      skipCompression ||
+      res.statusCode === 204 ||
+      res.statusCode === 304 ||
+      res.getHeader('Content-Encoding') ||
+      !compressible ||
+      body.length < 1024 ||
+      res.headersSent
+    ) {
+      if (body.length) origWrite(body);
+      return origEnd(null, encoding, cb);
+    }
+    zlib.gzip(body, { level: 6 }, (err, gz) => {
+      if (err) {
+        origWrite(body);
+        return origEnd(null, encoding, cb);
+      }
+      res.removeHeader('Content-Length');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', gz.length);
+      origWrite(gz);
+      origEnd(null, null, cb);
+    });
+  };
+  next();
+});
 app.use(express.json({ limit: '5mb' }));
 
 // Security Headers (allowing real OSM / Carto map tiles for IIT Bombay & caching)
@@ -48,7 +96,9 @@ app.use((req, res, next) => {
 app.use(
   express.static(path.join(__dirname, 'public'), {
     setHeaders(res, filePath) {
-      if (/\.(html|js|css)$/i.test(filePath)) {
+      if (/[/\\]assets[/\\]/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+      } else if (/\.(html|js|css)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },

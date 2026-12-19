@@ -96,6 +96,11 @@
   const previewSnippetImg = document.getElementById('preview-snippet-img');
   const btnDownloadSnippetModal = document.getElementById('btn-download-snippet-modal');
 
+  const outsideErrorDialog = document.getElementById('outside-error-dialog');
+  const outsideDlgTitle = document.getElementById('outside-dlg-title');
+  const outsideDlgDesc = document.getElementById('outside-dlg-desc');
+  const btnRetryOutsideLocation = document.getElementById('btn-retry-outside-location');
+
   let activeCampusMap = null;
   let shutterTargetMode = 'checkin';
   let currentCoords = { mapX: null, mapY: null, lat: null, lng: null, source: 'gps', verified: false };
@@ -127,6 +132,52 @@
   }
   attachDialogFallback(shutterDialog);
   attachDialogFallback(snippetDialog);
+
+  if (outsideErrorDialog) {
+    outsideErrorDialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+    });
+  }
+
+  function showOutsideCampusCenterError(shortName) {
+    if (!outsideErrorDialog) return;
+    if (outsideDlgTitle) outsideDlgTitle.textContent = `Outside ${shortName || 'IIT Bombay'} Campus`;
+    if (outsideDlgDesc) {
+      outsideDlgDesc.textContent = `You are currently outside ${shortName || 'IIT Bombay'}, so visitor check-in is closed. Please step inside the campus gate and tap Check My Location Again.`;
+    }
+    stopCamera();
+    if (!outsideErrorDialog.open) {
+      outsideErrorDialog.showModal();
+    }
+  }
+
+  function hideOutsideCampusCenterError() {
+    if (outsideErrorDialog && outsideErrorDialog.open) {
+      outsideErrorDialog.close();
+    }
+  }
+
+  if (btnRetryOutsideLocation) {
+    btnRetryOutsideLocation.addEventListener('click', async () => {
+      btnRetryOutsideLocation.disabled = true;
+      btnRetryOutsideLocation.textContent = 'Checking…';
+      try {
+        if (navigator.onLine) {
+          const res = await fetch('/api/campus', { cache: 'no-store' });
+          if (res.ok) {
+            activeCampusMap = await res.json();
+            localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(activeCampusMap));
+          }
+        }
+      } catch {
+        // Ignore transient network errors
+      } finally {
+        btnRetryOutsideLocation.disabled = false;
+        btnRetryOutsideLocation.textContent = 'Check My Location Again';
+      }
+      requestLiveGps();
+    });
+  }
 
   function setupAriaValidation(formEl) {
     const linkError = (el, shown) => {
@@ -278,7 +329,7 @@
       selfieGeoMeta.textContent = 'Looking for your face… Please look at the camera.';
 
       faceDetectTimer = setInterval(async () => {
-        if (faceDetectBusy || !selfieVideo.videoWidth || selfieVideo.hidden) return;
+        if (document.hidden || faceDetectBusy || !selfieVideo.videoWidth || selfieVideo.hidden) return;
         if (!window.NAV_FACE_DETECT || typeof window.NAV_FACE_DETECT.detectFaceInVideo !== 'function') return;
         faceDetectBusy = true;
         try {
@@ -295,7 +346,7 @@
         } finally {
           faceDetectBusy = false;
         }
-      }, 180);
+      }, 240);
     } catch {
       selfieGeoMeta.textContent = 'Camera was blocked. Please allow camera access and tap "Open Camera".';
     }
@@ -448,6 +499,7 @@
   window.addEventListener('online', () => { browserOffline = false; flushSyncQueue(); updateNetworkAndOfflineUI(); });
 
   setInterval(async () => {
+    if (document.hidden) return;
     checkAndEnforceOfficeHoursExpiry();
     if (!navigator.onLine) {
       browserOffline = true;
@@ -523,6 +575,7 @@
     const allowedOutside = isOutsideAllowed();
 
     if (inside) {
+      hideOutsideCampusCenterError();
       const last = visitorTrail[visitorTrail.length - 1];
       if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
         visitorTrail.push({ x: pt.x, y: pt.y });
@@ -535,7 +588,11 @@
       );
       btnSubmitCheckin.disabled = false;
       btnSubmitCheckin.textContent = 'Show My Way';
+      if (!session && !cameraStream && !selfieDataInput.value && !viewCheckin.hidden) {
+        startCameraStream();
+      }
     } else if (allowedOutside) {
+      hideOutsideCampusCenterError();
       setGpsBanner(
         'gps-ok',
         'Outside Gate Open (Event Access)',
@@ -543,6 +600,9 @@
       );
       btnSubmitCheckin.disabled = false;
       btnSubmitCheckin.textContent = 'Show My Way';
+      if (!session && !cameraStream && !selfieDataInput.value && !viewCheckin.hidden) {
+        startCameraStream();
+      }
     } else {
       setGpsBanner(
         'gps-out',
@@ -551,6 +611,9 @@
       );
       btnSubmitCheckin.disabled = true;
       btnSubmitCheckin.textContent = 'Step Inside Gate to Continue';
+      if (!session && !viewCheckin.hidden) {
+        showOutsideCampusCenterError(cfg.shortName || 'IIT Bombay');
+      }
     }
 
     if (session && session.visitor) handleVisitorPositionUpdate(inside);
@@ -723,7 +786,7 @@
         'Outside Campus Right Now',
         `Please step inside the ${cfg.shortName || 'IIT Bombay'} gate to check in.`
       );
-      btnRequestGps.focus();
+      showOutsideCampusCenterError(cfg.shortName || 'IIT Bombay');
       return;
     }
 
@@ -796,7 +859,7 @@
       alert('Network error. Please check your connection and try again.');
     } finally {
       btnSubmitCheckin.disabled = false;
-      btnSubmitCheckin.textContent = 'Show My Campus Map';
+      btnSubmitCheckin.textContent = 'Show My Way';
     }
   });
 
@@ -1198,16 +1261,37 @@
 
   (async function init() {
     flushSyncQueue();
+    updateNetworkAndOfflineUI();
+
+    // Instant cached boot (zero network waterfall) while refreshing /api/campus in parallel
     try {
-      const res = await fetch('/api/campus');
-      if (res.ok) {
-        const data = await res.json();
-        activeCampusMap = data;
-        localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(data));
+      const cached = localStorage.getItem(STORAGE_CAMPUS_CACHE_KEY);
+      if (cached) {
+        activeCampusMap = JSON.parse(cached);
+        applyCollegeBranding(activeCampusMap);
+        populateFacultyDropdowns('');
       }
     } catch {
-      const cached = localStorage.getItem(STORAGE_CAMPUS_CACHE_KEY);
-      if (cached) activeCampusMap = JSON.parse(cached);
+      // Ignore corrupt cache
+    }
+
+    const campusFetchPromise = navigator.onLine
+      ? fetch('/api/campus', { cache: 'no-store' })
+          .then(async (res) => {
+            if (!res.ok) return null;
+            const data = await res.json();
+            activeCampusMap = data;
+            localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(data));
+            applyCollegeBranding(activeCampusMap);
+            populateFacultyDropdowns('');
+            if (currentCoords.verified) applyGpsPosition(currentCoords.lat, currentCoords.lng);
+            return data;
+          })
+          .catch(() => null)
+      : Promise.resolve(null);
+
+    if (!activeCampusMap) {
+      await campusFetchPromise;
     }
 
     if (!activeCampusMap) {
@@ -1220,9 +1304,6 @@
         workOptions: [],
         facultyList: [],
       };
-    }
-
-    if (activeCampusMap) {
       applyCollegeBranding(activeCampusMap);
       populateFacultyDropdowns('');
     }
@@ -1274,11 +1355,9 @@
     }
 
     requestLiveGps();
-    startCameraStream();
-    updateNetworkAndOfflineUI();
 
     setInterval(async () => {
-      if (!navigator.onLine || !currentCoords.verified || viewCheckin.hidden) return;
+      if (document.hidden || !navigator.onLine || !currentCoords.verified || viewCheckin.hidden) return;
       try {
         const res = await fetch('/api/campus', { cache: 'no-store' });
         if (!res.ok) return;
