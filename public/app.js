@@ -1125,12 +1125,26 @@
     flushSyncQueue();
     try {
       const res = await fetch('/api/campus');
-      const data = await res.json();
-      activeCampusMap = data;
-      localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(data));
+      if (res.ok) {
+        const data = await res.json();
+        activeCampusMap = data;
+        localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(data));
+      }
     } catch {
       const cached = localStorage.getItem(STORAGE_CAMPUS_CACHE_KEY);
       if (cached) activeCampusMap = JSON.parse(cached);
+    }
+
+    if (!activeCampusMap) {
+      activeCampusMap = {
+        institution: { name: campus.DEFAULT_CONFIG.name, shortName: campus.DEFAULT_CONFIG.shortName },
+        config: campus.DEFAULT_CONFIG,
+        buildings: [],
+        graphNodes: {},
+        graphEdges: [],
+        workOptions: [],
+        facultyList: [],
+      };
     }
 
     if (activeCampusMap) {

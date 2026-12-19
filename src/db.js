@@ -197,6 +197,22 @@ if (instRows.length === 0 || instRows.some((r) => r.id !== COLLEGE_ID)) {
   if (!visCols.includes('allow_outside_access')) {
     db.exec('ALTER TABLE visitors ADD COLUMN allow_outside_access INTEGER NOT NULL DEFAULT 0;');
   }
+  const inst = db.prepare('SELECT name, draft_map_json, published_map_json FROM institutions WHERE id = ?').get(COLLEGE_ID);
+  if (inst && inst.name === 'IIT Bombay Campus') {
+    const dMap = JSON.parse(inst.draft_map_json);
+    const pMap = JSON.parse(inst.published_map_json);
+    for (const m of [dMap, pMap]) {
+      m.config.name = IITB_MAP.config.name;
+      if (m.config.welcomeTitle === 'Welcome to Our College') m.config.welcomeTitle = IITB_MAP.config.welcomeTitle;
+      if (m.config.contactInfo && !m.config.contactInfo.includes('IIT Bombay')) m.config.contactInfo = IITB_MAP.config.contactInfo;
+    }
+    db.prepare('UPDATE institutions SET name = ?, draft_map_json = ?, published_map_json = ? WHERE id = ?').run(
+      IITB_MAP.config.name,
+      JSON.stringify(dMap),
+      JSON.stringify(pMap),
+      COLLEGE_ID
+    );
+  }
 }
 
 function getCollege() {

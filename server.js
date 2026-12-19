@@ -22,10 +22,12 @@ app.use((_req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com data: blob:; connect-src 'self' https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com data: blob:; connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   );
   next();
 });
+
+app.get('/favicon.ico', (_req, res) => res.status(204).end());
 
 app.get('/shared/campus-data.js', (_req, res) => {
   res.type('application/javascript');
@@ -458,7 +460,7 @@ app.post('/api/admin/login', (req, res) => {
   }
 
   auth.clearLoginFailures(rateKey);
-  const { csrfToken } = auth.setSessionCookie(res, user);
+  const { csrfToken } = auth.setSessionCookie(res, user, req);
   db.logAudit(db.COLLEGE_ID, user.email, user.role, 'ADMIN_LOGIN', 'Signed into Admin Panel.');
   res.json({
     csrfToken,

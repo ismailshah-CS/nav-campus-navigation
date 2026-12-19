@@ -86,6 +86,19 @@
   let activeTool = 'select';
   let selectedBuildingId = null;
   let edgeStartNode = null;
+  let lastVisitors = [];
+  let signingOut = false;
+  let pollTimer = null;
+
+  if (selfieModal && !('closedBy' in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    const isOutside = (e) => {
+      const r = selfieModal.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    selfieModal.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
+    selfieModal.addEventListener('pointerup', (e) => { if (pressedOutside && isOutside(e)) selfieModal.close(); });
+  }
 
   function escapeHtml(str) {
     return String(str ?? '')
@@ -125,6 +138,8 @@
   });
 
   btnLogout.addEventListener('click', async () => {
+    signingOut = true;
+    if (pollTimer) clearInterval(pollTimer);
     await fetch('/api/admin/logout', { method: 'POST', headers: authHeaders() });
     window.location.href = '/admin/login';
   });
@@ -554,33 +569,41 @@
 
   // ---------- VISITORS & PHOTOS ----------
 
+  function renderRadar() {
+    if (!mapBundle) return;
+    mapEngine.drawCampusScene(
+      radarCtx,
+      {
+        campusMap: mapBundle.publishedMap,
+        showWorkMask: false,
+        otherVisitors: lastVisitors,
+      },
+      { chromeLabel: `${mapBundle.institution.shortName} • LIVE VISITORS`, onAsyncImageReady: renderRadar }
+    );
+  }
+
   async function refreshVisitors() {
-    const params = new URLSearchParams();
-    if (dbStatusFilter.value !== 'all') params.set('status', dbStatusFilter.value);
-    if (dbSearch.value.trim()) params.set('search', dbSearch.value.trim());
+    if (signingOut) return;
+    try {
+      const params = new URLSearchParams();
+      if (dbStatusFilter.value !== 'all') params.set('status', dbStatusFilter.value);
+      if (dbSearch.value.trim()) params.set('search', dbSearch.value.trim());
 
-    const res = await fetch(`/api/admin/visitors?${params.toString()}`, { cache: 'no-store' });
-    if (res.status === 401) {
-      window.location.href = '/admin/login';
-      return;
-    }
-    const data = await res.json();
+      const res = await fetch(`/api/admin/visitors?${params.toString()}`, { cache: 'no-store' });
+      if (signingOut) return;
+      if (res.status === 401) {
+        window.location.href = '/admin/login';
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
 
-    kpiActive.textContent = data.stats.active;
-    kpiOffline.textContent = data.stats.offlineZone;
-    kpiExited.textContent = data.stats.exited;
+      kpiActive.textContent = data.stats.active;
+      kpiOffline.textContent = data.stats.offlineZone;
+      kpiExited.textContent = data.stats.exited;
+      lastVisitors = data.visitors || [];
 
-    if (mapBundle) {
-      mapEngine.drawCampusScene(
-        radarCtx,
-        {
-          campusMap: mapBundle.publishedMap,
-          showWorkMask: false,
-          otherVisitors: data.visitors,
-        },
-        { chromeLabel: `${mapBundle.institution.shortName} • LIVE VISITORS`, onAsyncImageReady: () => radarCtx && refreshVisitors }
-      );
-    }
+      renderRadar();
 
     if (!data.visitors || data.visitors.length === 0) {
       visitorsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--ink-muted);padding:1.5rem;">No visitors recorded yet.</td></tr>`;
@@ -645,6 +668,9 @@
         selfieModal.showModal();
       });
     });
+    } catch {
+      // Keep UI stable if a transient network poll fails
+    }
   }
 
   dbSearch.addEventListener('input', refreshVisitors);
@@ -709,5 +735,5 @@
   }
 
   boot();
-  setInterval(refreshVisitors, 3000);
+  pollTimer = setInterval(refreshVisitors, 3000);
 })();

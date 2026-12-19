@@ -1,5 +1,5 @@
-const CACHE_NAME = 'nav-campus-v9';
-const TILE_CACHE = 'nav-iitb-tiles-v1';
+const CACHE_NAME = 'nav-campus-v12';
+const TILE_CACHE = 'nav-iitb-tiles-v3';
 
 const APP_SHELL = [
   '/',
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   // Cache IIT Bombay map tiles persistently for low/no internet areas
-  if (url.hostname.includes('tile.openstreetmap.org') || url.hostname.includes('basemaps.cartocdn.com')) {
+  if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname.includes('arcgisonline.com')) {
     event.respondWith(
       caches.open(TILE_CACHE).then((cache) =>
         cache.match(request).then((cached) => {

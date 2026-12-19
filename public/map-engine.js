@@ -35,11 +35,11 @@
     img.onerror = () => {
       if (!record.failed) {
         record.failed = true;
-        // Fallback tile mirror (Carto Voyager) if primary tile server fails
-        img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${tx}/${ty}.png`;
+        // Fallback tile mirror (Esri World Topo Map)
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${ty}/${tx}`;
       }
     };
-    img.src = `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
+    img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${ty}/${tx}`;
     return null;
   }
 

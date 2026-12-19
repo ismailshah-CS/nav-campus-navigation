@@ -7,13 +7,18 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// Persistent CSPRNG secret so sessions survive restarts without any hardcoded secret in code
 const SECRET_FILE = path.join(DATA_DIR, '.session_secret');
 function loadOrCreateSecret() {
   if (process.env.NAV_SESSION_SECRET) return process.env.NAV_SESSION_SECRET;
   if (fs.existsSync(SECRET_FILE)) {
     const val = fs.readFileSync(SECRET_FILE, 'utf8').trim();
     if (val.length >= 32) return val;
+  }
+  // If running on Vercel without an explicit NAV_SESSION_SECRET env var, derive a stable
+  // deployment-scoped secret so concurrent serverless containers verify the same cookies.
+  if (process.env.VERCEL) {
+    const seed = process.env.VERCEL_PROJECT_ID || process.env.VERCEL_GIT_REPO_ID || 'nav-iitb-vercel-seed';
+    return crypto.createHmac('sha256', 'nav-campus-deployment-key').update(seed).digest('hex');
   }
   const generated = crypto.randomBytes(48).toString('hex');
   fs.writeFileSync(SECRET_FILE, generated, { mode: 0o600 });
@@ -23,13 +28,12 @@ function loadOrCreateSecret() {
 const SESSION_SECRET = loadOrCreateSecret();
 const COOKIE_NAME = 'nav_admin_session';
 
-// Server-side active session store & brute-force login tracker
-const activeSessions = new Map(); // jti -> { userId, exp, lastSeen }
-const loginAttempts = new Map(); // key -> { count, lockedUntil }
+// Revoked session IDs (on sign-out) & brute-force login tracker
+const revokedSessions = new Set();
+const loginAttempts = new Map();
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-const IDLE_TIMEOUT_MS = 45 * 60 * 1000;
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -110,28 +114,26 @@ function parseCookies(req) {
   return out;
 }
 
+// Stateless HMAC verification across serverless instances + revocation check on sign-out
 function getSessionFromReq(req) {
   const cookies = parseCookies(req);
   const token = cookies[COOKIE_NAME];
   const parsed = verifyToken(token);
   if (!parsed || !parsed.jti) return null;
-
-  const live = activeSessions.get(parsed.jti);
-  if (!live) return null; // Revoked or server restarted
-  if (Date.now() > live.exp || Date.now() - live.lastSeen > IDLE_TIMEOUT_MS) {
-    activeSessions.delete(parsed.jti);
-    return null;
-  }
-  live.lastSeen = Date.now();
+  if (revokedSessions.has(parsed.jti)) return null;
+  if (parsed.role !== 'platform_admin' && parsed.role !== 'college_admin') return null;
   return parsed;
 }
 
-function setSessionCookie(res, user) {
+function isHttpsReq(req) {
+  if (!req) return false;
+  return Boolean(req.secure || req.get?.('x-forwarded-proto') === 'https');
+}
+
+function setSessionCookie(res, user, req) {
   const jti = crypto.randomBytes(16).toString('hex');
   const csrfToken = crypto.randomBytes(24).toString('hex');
   const exp = Date.now() + SESSION_TTL_MS;
-
-  activeSessions.set(jti, { userId: user.id, exp, lastSeen: Date.now() });
 
   const token = signToken({
     jti,
@@ -144,9 +146,10 @@ function setSessionCookie(res, user) {
     exp,
   });
 
+  const secureFlag = isHttpsReq(req) ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Strict${secureFlag}; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
   );
   return { csrfToken };
 }
@@ -154,9 +157,10 @@ function setSessionCookie(res, user) {
 function clearSessionCookie(req, res) {
   const session = getSessionFromReq(req);
   if (session && session.jti) {
-    activeSessions.delete(session.jti);
+    revokedSessions.add(session.jti);
   }
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0`);
+  const secureFlag = isHttpsReq(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Strict${secureFlag}; Max-Age=0`);
 }
 
 function requireAdmin(req, res, next) {
@@ -168,7 +172,6 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// Verify session-bound X-CSRF-Token on all state-changing admin routes
 function requireCsrf(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
   const headerToken = req.get('x-csrf-token') || '';
@@ -202,7 +205,6 @@ function resolveScopedInstitutionId(req, requestedId) {
   return req.adminUser.institutionId;
 }
 
-// Signed visitor session token so nobody can enumerate/hijack another visitor's session
 function signVisitorToken(visitorId, institutionId) {
   return signToken({ visitorId, institutionId, scope: 'visitor', exp: Date.now() + 24 * 60 * 60 * 1000 });
 }

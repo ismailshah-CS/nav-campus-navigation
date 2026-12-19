@@ -191,6 +191,7 @@ html {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   padding: 1.35rem;
+  min-width: 0;
 }
 
 .card + .card {
@@ -838,6 +839,10 @@ dialog.work-shutter::backdrop {
   margin-bottom: 1rem;
 }
 
+.admin-grid > * {
+  min-width: 0;
+}
+
 @media (min-width: 900px) {
   .admin-grid {
     grid-template-columns: 1.25fr 0.75fr;
@@ -1060,6 +1065,7 @@ th {
   padding: 1.25rem;
   max-width: 1220px;
   width: 100%;
+  min-width: 0;
 }
 
 .editor-toolbar {
@@ -1302,11 +1308,12 @@ body.visitor-warm .btn-primary:hover {
   margin: 0;
   font-family: Georgia, 'Times New Roman', serif;
   font-weight: 500;
-  font-size: clamp(1.32rem, 3.6vw, 2.05rem);
-  letter-spacing: 0.17em;
+  font-size: clamp(1.2rem, 3.6vw, 2rem);
+  letter-spacing: clamp(0.08em, 1vw, 0.16em);
   color: #1e3a1e;
   text-shadow: 0 1px 12px rgb(250 250 245 / 0.95), 0 0 22px rgb(250 250 245 / 0.95);
   text-transform: uppercase;
+  overflow-wrap: break-word;
 }
 
 .welcome-sub {
