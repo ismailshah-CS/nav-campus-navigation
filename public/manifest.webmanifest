@@ -1,0 +1,10 @@
+{
+  "name": "NAV — Campus Navigation System",
+  "short_name": "NAV Campus",
+  "description": "QR-based campus visitor check-in, work-range navigation, and offline map snippet system.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1324",
+  "theme_color": "#0f766e",
+  "icons": []
+}

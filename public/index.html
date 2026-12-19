@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NAV — Welcome to Campus</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="visitor-warm">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <div class="brand-mark" aria-hidden="true">NAV</div>
+        <div>
+          <div class="brand-title">NAV Campus Guide</div>
+          <div id="brand-college-name" class="brand-sub">Welcome Visitor</div>
+        </div>
+      </a>
+      <div class="topbar-actions">
+        <label for="college-select" class="visually-hidden">Choose College</label>
+        <select id="college-select" class="college-select-pill" aria-label="Choose college"></select>
+        <a class="nav-link" href="/student">Student Map</a>
+        <span id="network-pill" class="pill pill-online" aria-live="polite">Online</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- VIEW 1: WARM EDITORIAL NAMASTE VISITOR LANDING PAGE -->
+    <section id="view-checkin" aria-labelledby="checkin-heading">
+      <div class="welcome-editorial">
+        <img src="/assets/namaste.jpg" alt="Namaste hands welcoming visitors to our college" class="welcome-namaste-bg">
+        <div class="welcome-headline-overlay">
+          <h1 id="checkin-heading">Welcome to Our College</h1>
+        </div>
+        <p id="hero-college-desc" class="welcome-sub">Namaste! We are glad you are here. Share your location, click a quick gate selfie, and tell us your work so we can guide you.</p>
+      </div>
+
+      <div class="card visitor-card-warm">
+        <!-- Step 1: Location -->
+        <div id="gps-box" class="gps-box">
+          <div class="gps-row">
+            <div>
+              <div id="gps-status-title" class="gps-title">1. Confirm You Are at Campus</div>
+              <div id="gps-status-meta" class="gps-meta">Allow location so we can guide you from the gate.</div>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button type="button" id="btn-request-gps" class="btn btn-sm btn-primary">Allow Location</button>
+              <button type="button" id="btn-gate-sim" class="btn btn-sm btn-outline">I'm at the Gate</button>
+            </div>
+          </div>
+        </div>
+
+        <form id="checkin-form" novalidate aria-labelledby="form-heading">
+          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">2. Quick Photo &amp; Visitor Details</h2>
+
+          <!-- Step 2: Live Geo-Tagged Selfie -->
+          <div class="form-group">
+            <label>Take a Quick Gate Selfie <span class="req-star" aria-hidden="true">*</span></label>
+            <div id="selfie-box" class="selfie-box">
+              <div class="selfie-grid">
+                <div class="selfie-viewport">
+                  <video id="selfie-video" autoplay playsinline muted hidden></video>
+                  <img id="selfie-preview-img" alt="Your gate selfie preview" hidden>
+                  <span id="selfie-placeholder">Tap "Open Camera" to click your selfie.</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                  <div id="selfie-geo-meta" class="hint" style="margin:0;">
+                    Location &amp; time are added automatically to your photo.
+                  </div>
+                  <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                    <button type="button" id="btn-start-camera" class="btn btn-sm btn-outline">Open Camera</button>
+                    <button type="button" id="btn-capture-selfie" class="btn btn-sm btn-primary" hidden>Click Selfie</button>
+                    <button type="button" id="btn-retake-selfie" class="btn btn-sm btn-secondary" hidden>Retake</button>
+                    <button type="button" id="btn-demo-selfie" class="btn btn-sm btn-secondary">Sample Selfie (No Cam)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <input type="hidden" id="selfie-data-input" name="selfieData">
+            <div id="selfie-error" class="error-msg">
+              <span role="img" aria-label="Error">⚠</span> Please take a quick selfie first.
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="visitor-name">Your Name <span class="req-star" aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="visitor-name"
+              name="name"
+              autocomplete="name"
+              required
+              minlength="2"
+              maxlength="100"
+              enterkeyhint="next"
+              data-error="name-error"
+              placeholder="Enter your full name"
+            >
+            <div id="name-error" class="error-msg">
+              <span role="img" aria-label="Error">⚠</span> Please enter your name.
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="visitor-from">Where Are You Coming From? <span class="req-star" aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="visitor-from"
+              name="originFrom"
+              autocomplete="street-address"
+              required
+              minlength="2"
+              maxlength="150"
+              enterkeyhint="next"
+              data-error="from-error"
+              placeholder="City, town, or organization"
+            >
+            <div id="from-error" class="error-msg">
+              <span role="img" aria-label="Error">⚠</span> Please tell us where you are from.
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="visitor-phone">Mobile Number <span class="req-star" aria-hidden="true">*</span></label>
+            <input
+              type="tel"
+              id="visitor-phone"
+              name="phone"
+              inputmode="tel"
+              autocomplete="tel"
+              required
+              pattern="[\d\s\+\-\(\)]{7,18}"
+              enterkeyhint="next"
+              data-error="phone-error"
+              placeholder="e.g., 98765 43210"
+            >
+            <div id="phone-error" class="error-msg">
+              <span role="img" aria-label="Error">⚠</span> Please enter a valid mobile number.
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="open-work-shutter">What Work Brings You Here? <span class="req-star" aria-hidden="true">*</span></label>
+            <button
+              type="button"
+              id="open-work-shutter"
+              class="shutter-trigger"
+              aria-haspopup="dialog"
+              aria-controls="work-shutter-dialog"
+            >
+              <span id="selected-work-display" class="shutter-placeholder">Choose Admission, Results, or type your work…</span>
+              <span class="shutter-chevron">Choose Work</span>
+            </button>
+            <input type="hidden" id="selected-work-title" name="workTitle" required>
+            <input type="hidden" id="selected-work-id" name="workId">
+            <div id="work-error" class="error-msg">
+              <span role="img" aria-label="Error">⚠</span> Please choose or type your work.
+            </div>
+          </div>
+
+          <!-- Selection-Based Faculty Name -->
+          <div class="form-group">
+            <label for="visitor-faculty">Faculty / Staff Name (Optional)</label>
+            <select id="visitor-faculty" name="facultyName">
+              <option value="">Any Available Faculty / Desk</option>
+            </select>
+          </div>
+
+          <button type="submit" id="btn-submit-checkin" class="btn btn-primary btn-full">
+            Show My Campus Map
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 2: SIMPLE WORK-RANGE CAMPUS MAP -->
+    <section id="view-map" hidden aria-labelledby="map-heading">
+      <div class="visitor-strip">
+        <div style="display:flex;align-items:center;gap:0.75rem;">
+          <img id="pass-selfie-thumb" class="selfie-thumb" alt="Your gate selfie" hidden>
+          <div>
+            <div id="pass-visitor-name" class="visitor-strip-name">Visitor</div>
+            <div id="pass-visitor-meta" class="visitor-strip-sub">Work • Time</div>
+          </div>
+        </div>
+        <span id="campus-range-badge" class="pill pill-online">Inside Campus</span>
+      </div>
+
+      <!-- Outside Campus Lock -->
+      <div id="geofence-lock-panel" class="geofence-lock" hidden>
+        <div class="geofence-lock-icon" aria-hidden="true">!</div>
+        <h1 style="margin:0 0 0.45rem;font-size:1.3rem;color:#991b1b;">You Have Left the Campus</h1>
+        <p style="margin:0 0 0.9rem;color:#7f1d1d;">
+          Thank you for visiting! Your exit time has been saved, and the campus map is now closed.
+        </p>
+        <div id="exit-time-summary" class="badge" style="margin-bottom:1.1rem;font-size:0.9rem;padding:0.45rem 0.85rem;">
+          Exit Time Saved
+        </div>
+        <div style="display:flex;gap:0.65rem;justify-content:center;flex-wrap:wrap;">
+          <button type="button" id="btn-new-checkin" class="btn btn-primary">New Check-In at Gate</button>
+        </div>
+      </div>
+
+      <div id="active-map-container">
+        <!-- Offline Snipped Map Image -->
+        <div id="offline-snippet-panel" class="offline-snippet-panel" hidden>
+          <div class="offline-banner-head">
+            <div>
+              <strong style="color:#92400e;font-size:1rem;">Low / No Internet Area — Saved Map Image</strong>
+              <div class="gps-meta" style="color:#78350f;">
+                Here is your saved route image for your work area.
+              </div>
+            </div>
+            <a id="btn-download-snippet-offline" class="btn btn-sm btn-warn" download="campus-map-snippet.png" href="#">
+              Save Image
+            </a>
+          </div>
+          <img id="offline-snippet-img" class="offline-snippet-img" alt="Saved map image for your work area">
+        </div>
+
+        <div id="live-map-shell" class="map-shell">
+          <div class="map-hud-top">
+            <div class="route-stats">
+              <span id="hud-destination" style="font-weight:700;">Destination</span>
+              <span id="hud-distance" class="stat-chip">-- m</span>
+              <span id="hud-eta" class="stat-chip">-- min walk</span>
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button type="button" id="btn-reset-zoom" class="btn btn-sm btn-outline">Center Map</button>
+              <button type="button" id="btn-preview-snippet" class="btn btn-sm btn-secondary">Offline Image</button>
+            </div>
+          </div>
+          <canvas id="campus-map" class="campus-canvas" width="1000" height="700" aria-label="Campus route map to your work area"></canvas>
+        </div>
+
+        <div class="directions-box">
+          <h2 id="map-heading">How to Reach Your Place</h2>
+          <div id="work-room-detail" class="hint" style="margin-bottom:0.5rem;"></div>
+          <ol id="directions-list" class="directions-list"></ol>
+          <div id="indoor-floors-wrap" class="floor-grid"></div>
+        </div>
+
+        <div class="action-bar">
+          <button type="button" id="btn-work-completed" class="btn btn-primary">
+            I Finished This Work — Pick Next Work
+          </button>
+          <button type="button" id="btn-return-gate" class="btn btn-outline">
+            Done Visiting — Back to Main Gate
+          </button>
+        </div>
+
+        <details class="sim-panel">
+          <summary>Test Campus Movement (For Demo)</summary>
+          <div class="sim-controls">
+            <button type="button" id="sim-walk-step" class="btn btn-sm btn-secondary">Walk 1 Step</button>
+            <button type="button" id="sim-arrive" class="btn btn-sm btn-secondary">Reach Destination</button>
+            <button type="button" id="sim-dead-zone" class="btn btn-sm btn-warn">Test No-Internet Area</button>
+            <button type="button" id="sim-exit-campus" class="btn btn-sm btn-danger">Step Outside Campus (Exit)</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- VIEW 3: BACKING FEATURE (WORK BAR ONLY) -->
+    <section id="view-backing" hidden aria-labelledby="backing-heading">
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:1rem;">
+          <div>
+            <h1 id="backing-heading" style="margin:0;font-size:1.25rem;">What Work Would You Like to Do Next?</h1>
+            <p class="hint" style="margin:0.2rem 0 0;">No need to enter your details again — just choose your next work.</p>
+          </div>
+        </div>
+
+        <div id="backing-profile-summary" class="gps-box gps-ok" style="margin-bottom:1.15rem;"></div>
+
+        <form id="backing-form" novalidate>
+          <div class="form-group">
+            <label for="open-backing-shutter">Next Work <span class="req-star" aria-hidden="true">*</span></label>
+            <button
+              type="button"
+              id="open-backing-shutter"
+              class="shutter-trigger"
+              aria-haspopup="dialog"
+              aria-controls="work-shutter-dialog"
+            >
+              <span id="backing-work-display" class="shutter-placeholder">Tap to choose or type next work…</span>
+              <span class="shutter-chevron">Choose Work</span>
+            </button>
+            <input type="hidden" id="backing-work-title" required>
+            <input type="hidden" id="backing-work-id">
+            <div id="backing-work-error" class="error-msg">
+              <span role="img" aria-label="Error">⚠</span> Please choose or type your next work.
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="backing-faculty">Faculty / Staff Name (Optional)</label>
+            <select id="backing-faculty">
+              <option value="">Any Available Faculty / Desk</option>
+            </select>
+          </div>
+
+          <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary" style="flex:1;">Show Next Map</button>
+            <button type="button" id="btn-cancel-backing" class="btn btn-secondary">Back to Map</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <footer class="visitor-footer-contact">
+      <span class="contact-label">Contact</span>
+      <span>Main Gate Security &amp; Visitor Help Desk • Campus Navigation Support</span>
+    </footer>
+  </main>
+
+  <!-- NATIVE WORK SHUTTER DIALOG -->
+  <dialog id="work-shutter-dialog" class="work-shutter" closedby="any" aria-labelledby="shutter-title">
+    <div class="shutter-handle" aria-hidden="true"></div>
+    <div class="shutter-header">
+      <h1 id="shutter-title">Choose or Type Your Work</h1>
+      <button type="button" id="btn-close-shutter" class="btn btn-sm btn-secondary" aria-label="Close">Close</button>
+    </div>
+    <div class="shutter-search-wrap">
+      <search>
+        <label for="shutter-search-input" class="visually-hidden">Search work</label>
+        <input
+          type="search"
+          id="shutter-search-input"
+          placeholder="Search Admission, Commerce, Science, Results… or type custom"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          autofocus
+        >
+      </search>
+    </div>
+    <div id="shutter-options-list" class="shutter-list" role="listbox" aria-label="Work options"></div>
+  </dialog>
+
+  <!-- OFFLINE SNIPPET PREVIEW DIALOG -->
+  <dialog id="snippet-preview-dialog" class="work-shutter" closedby="any" aria-labelledby="snippet-dlg-title">
+    <div class="shutter-handle" aria-hidden="true"></div>
+    <div class="shutter-header">
+      <h1 id="snippet-dlg-title">Saved Offline Map Image</h1>
+      <button type="button" id="btn-close-snippet-dlg" class="btn btn-sm btn-secondary">Close</button>
+    </div>
+    <div style="padding:1rem 1.15rem 1.3rem;overflow-y:auto;">
+      <p class="hint" style="margin:0 0 0.75rem;">
+        This map image stays saved on your phone if you walk into an area with no internet.
+      </p>
+      <img id="preview-snippet-img" class="offline-snippet-img" alt="Saved map image">
+      <div style="margin-top:0.85rem;">
+        <a id="btn-download-snippet-modal" class="btn btn-primary" download="campus-map-snippet.png" href="#">Save to Phone</a>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/shared/campus-data.js"></script>
+  <script src="/map-engine.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

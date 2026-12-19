@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NAV — Smart Campus Navigation System Architecture &amp; Flow</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <div class="brand-mark" aria-hidden="true">NAV</div>
+        <div>
+          <div class="brand-title">Smart Campus Navigation System</div>
+          <div class="brand-sub">Documentation, Architecture &amp; Live System Flow</div>
+        </div>
+      </a>
+      <div class="topbar-actions">
+        <a class="nav-link" href="/">Visitor QR Flow</a>
+        <a class="nav-link" href="/student">Student Map</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main wide">
+    <div class="hero-banner">
+      <h1>Smart Campus Navigation System — Architecture &amp; Operational Flow</h1>
+      <p>Multi-College, Institution-Owned Mapping Platform combining Custom GIS Map Creation, RBAC Security, QR Entry, Geo-Tagged Selfie Verification, Work-Range Geofencing, and Offline Dead-Zone Snippets.</p>
+      <div class="qr-badge-row">
+        <span class="badge">Multi-Tenant Isolation</span>
+        <span class="badge">Draft → Publish Map Versioning</span>
+        <span class="badge">Dijkstra Shortest Path</span>
+        <span class="badge">Offline Work-Range Snippet</span>
+      </div>
+    </div>
+
+    <!-- End-to-End Flow 1: Institution & Admin Map Creation -->
+    <section class="card">
+      <h2 style="margin:0 0 0.35rem;">1. Administrator &amp; Institution Map Ownership Flow</h2>
+      <p class="hint" style="margin:0;">College administrators authenticate separately via RBAC and manage only their own college's spatial database.</p>
+      <div class="flow-track">
+        <div class="flow-step">
+          <div class="flow-step-num">Step 1 • Auth &amp; RBAC</div>
+          <h3>Separate Admin Sign-In</h3>
+          <p>Platform Admin or College Admin signs in at the isolated <code>/admin/login</code> portal. Institution ID is enforced server-side on every request.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 2 • GIS Editor</div>
+          <h3>Create Buildings &amp; Paths</h3>
+          <p>Admin draws buildings, indoor floor rooms, walkway nodes/edges, and searchable work destinations in the Draft Map Editor.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 3 • Versioning</div>
+          <h3>Save Draft → Publish</h3>
+          <p>Draft changes remain private until verified and published (<code>v1 → v2</code>). Published snapshots instantly power Student and Visitor maps.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 4 • Audit &amp; QR</div>
+          <h3>Generate QRs &amp; Audit Logs</h3>
+          <p>Admins print location-tagged QR codes for gates/buildings and inspect security logs and live visitor records.</p>
+        </div>
+      </div>
+      <div style="margin-top:0.5rem;">
+        <a href="/admin/login" class="btn btn-sm btn-outline">Open Separate Admin Login Portal →</a>
+      </div>
+    </section>
+
+    <!-- End-to-End Flow 2: Visitor QR Check-In, Geo-Selfie & Geofence -->
+    <section class="card">
+      <h2 style="margin:0 0 0.35rem;">2. Visitor QR Check-In, Geo-Tagged Selfie &amp; Work-Range Flow</h2>
+      <p class="hint" style="margin:0;">Visitors scan the gate QR code and receive restricted work-range navigation with offline dead-zone protection.</p>
+      <div class="flow-track">
+        <div class="flow-step">
+          <div class="flow-step-num">Step 1 • Gate QR + GPS</div>
+          <h3>Scan QR &amp; Geo-Tagged Selfie</h3>
+          <p>Landing page verifies live GPS inside campus and requires a live geo-tagged selfie stamped with coordinates &amp; timestamp.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 2 • Work Shutter</div>
+          <h3>Search or Type Work</h3>
+          <p>Visitor fills Name, From, Phone, and taps the Work Shutter to search campus offices or type custom work. Entry time is recorded.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 3 • Restricted Map</div>
+          <h3>Work-Range &amp; Offline Snippet</h3>
+          <p>Map unlocks only the assigned work corridor &amp; indoor floors. In no-internet zones, it switches to a cropped PNG snippet of that work range.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 4 • Backing &amp; Exit</div>
+          <h3>Work-Only Return &amp; Auto Exit</h3>
+          <p>After completing work, visitor uses "Backing" (work bar only). Stepping outside the campus boundary locks map access and logs Exit Time.</p>
+        </div>
+      </div>
+      <div style="margin-top:0.5rem;">
+        <a href="/" class="btn btn-sm btn-primary">Launch Visitor QR Landing Flow →</a>
+      </div>
+    </section>
+
+    <!-- End-to-End Flow 3: Student / Faculty Navigation -->
+    <section class="card">
+      <h2 style="margin:0 0 0.35rem;">3. Student &amp; Faculty Published Map Flow</h2>
+      <p class="hint" style="margin:0;">Students and faculty access the published campus map directly without administrative editing controls.</p>
+      <div class="flow-track">
+        <div class="flow-step">
+          <div class="flow-step-num">Step 1 • College Select</div>
+          <h3>Open Published Map</h3>
+          <p>Selects institution (e.g., Horizon or Summit) or scans a campus courtyard QR node.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 2 • Search &amp; Route</div>
+          <h3>Dijkstra Shortest Path</h3>
+          <p>Searches buildings, classrooms, or labs and computes shortest walking distance and estimated travel time.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-num">Step 3 • Indoor Floors</div>
+          <h3>Floor-Wise Navigation</h3>
+          <p>Displays floor-by-floor room directories, stairs/lifts, and basement dead-zone advisories.</p>
+        </div>
+      </div>
+      <div style="margin-top:0.5rem;">
+        <a href="/student" class="btn btn-sm btn-primary">Open Student &amp; Faculty Map →</a>
+      </div>
+    </section>
+
+    <!-- RBAC Matrix & Database Tables -->
+    <section class="card">
+      <h2 style="margin:0 0 0.75rem;">4. Multi-Tenant RBAC Matrix &amp; Database Entities</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Platform Admin</th>
+              <th>College Admin (Scoped)</th>
+              <th>Student / Faculty</th>
+              <th>Visitor (Geofenced)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Manage / Register Institutions</td>
+              <td>Yes</td>
+              <td>No</td>
+              <td>No</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Edit Draft Campus Map &amp; Publish</td>
+              <td>Authorized</td>
+              <td>Own College Only</td>
+              <td>No</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>View Visitor Geo-Selfies &amp; Logs</td>
+              <td>Authorized</td>
+              <td>Own College Only</td>
+              <td>No</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Navigate Published Campus &amp; Floors</td>
+              <td>Yes</td>
+              <td>Yes</td>
+              <td>Full Published Map</td>
+              <td>Work-Range Restricted + Offline Snippet</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
