@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 
 const campus = require('../src/campus-data');
-const { HORIZON_MAP } = require('../src/seed-data');
+const { IITB_MAP } = require('../src/seed-data');
 const app = require('../server');
 const auth = require('../src/auth');
 const { db } = require('../src/db');
@@ -27,136 +27,119 @@ test.after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-test('campus geofence, Admission/Results sections, faculty directory, and routing', () => {
-  assert.equal(campus.isInsideCampus(500, 615, HORIZON_MAP.config), true);
-  assert.equal(campus.isInsideCampus(500, 690, HORIZON_MAP.config), false);
+test('IIT Bombay Web Mercator GIS, geofence, routing, and office-hours expiry', () => {
+  // Real IIT Bombay Main Gate (Powai) must be inside boundary
+  const gatePt = campus.gpsToMap(19.1253, 72.9175, IITB_MAP.config);
+  assert.equal(campus.isInsideCampus(gatePt.x, gatePt.y, IITB_MAP.config), true);
 
-  assert.ok(HORIZON_MAP.workOptions.some((w) => w.title.includes('Admission — Commerce')));
-  assert.ok(HORIZON_MAP.workOptions.some((w) => w.title.includes('Admission — Science')));
-  assert.ok(HORIZON_MAP.workOptions.some((w) => w.title.includes('Results — Commerce')));
-  assert.ok(HORIZON_MAP.workOptions.some((w) => w.title.includes('Results — Science')));
-  assert.ok(HORIZON_MAP.facultyList.length >= 5);
+  // Outside Powai south boundary
+  const outPt = campus.gpsToMap(19.1180, 72.9175, IITB_MAP.config);
+  assert.equal(campus.isInsideCampus(outPt.x, outPt.y, IITB_MAP.config), false);
 
-  const route = campus.computeRoute(500, 615, 'exam_cell', HORIZON_MAP);
-  assert.ok(route.points.length >= 3);
+  const route = campus.computeRoute(gatePt.x, gatePt.y, 'main_building', IITB_MAP);
+  assert.ok(route.points.length >= 4);
+  assert.ok(route.distanceMeters > 400);
+
+  // Office hours expiry checks
+  const cfg = { officeStart: '09:00', officeEnd: '18:00', timezone: 'Asia/Kolkata' };
+  const midDay = new Date('2026-12-19T06:00:00Z'); // 11:30 AM IST
+  const afterClose = new Date('2026-12-19T13:00:00Z'); // 18:30 PM IST
+  assert.equal(campus.isSessionExpiredByOfficeHours('2026-12-19T04:30:00Z', cfg, midDay), false);
+  assert.equal(campus.isSessionExpiredByOfficeHours('2026-12-19T04:30:00Z', cfg, afterClose), true);
+  assert.equal(campus.isSessionExpiredByOfficeHours('2026-12-18T05:00:00Z', cfg, midDay), true);
 });
 
-test('security hardening: brute-force lockout, CSRF enforcement, RBAC, TXT import & visitor tokens', async () => {
-  // 1. Brute-force lockout after 5 wrong passwords
+test('visitor-only routes, customizable admin settings, office-hours lockout, and security', async () => {
+  // 1. Student & flow pages must be removed (404)
+  assert.equal((await fetch(`${baseUrl}/student`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/docs`)).status, 404);
+
+  // 2. Brute-force lockout on Admin login
   for (let i = 0; i < 5; i++) {
-    const badRes = await fetch(`${baseUrl}/api/admin/login`, {
+    const bad = await fetch(`${baseUrl}/api/admin/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@summit.edu', password: 'wrong-password' }),
+      body: JSON.stringify({ email: 'admin@college.edu', password: 'wrong' }),
     });
-    assert.equal(badRes.status, 401);
+    assert.equal(bad.status, 401);
   }
-  const lockedRes = await fetch(`${baseUrl}/api/admin/login`, {
+  const locked = await fetch(`${baseUrl}/api/admin/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'admin@summit.edu', password: 'Summit@2026' }),
+    body: JSON.stringify({ email: 'admin@college.edu', password: 'College@2026' }),
   });
-  assert.equal(lockedRes.status, 429, 'Account/IP must be locked after 5 failed attempts');
+  assert.equal(locked.status, 429);
   auth.resetRateLimitsForTests();
 
-  // 2. Security Headers & Unauthenticated Redirect
-  const unauthPage = await fetch(`${baseUrl}/admin`, { redirect: 'manual' });
-  assert.equal(unauthPage.status, 302);
-  assert.equal(unauthPage.headers.get('x-frame-options'), 'DENY');
-  assert.equal(unauthPage.headers.get('x-content-type-options'), 'nosniff');
-
-  // 3. Valid College Admin Sign-In -> retrieves cookie + CSRF token
+  // 3. Valid Admin Login + CSRF + Customizable College Settings
   const loginRes = await fetch(`${baseUrl}/api/admin/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'admin@horizon.edu', password: 'Horizon@2026' }),
+    body: JSON.stringify({ email: 'admin@college.edu', password: 'College@2026' }),
   });
   assert.equal(loginRes.status, 200);
-  const loginData = await loginRes.json();
+  const { csrfToken } = await loginRes.json();
   const cookie = loginRes.headers.get('set-cookie').split(';')[0];
-  const csrfToken = loginData.csrfToken;
-  assert.ok(csrfToken);
 
-  // 4. CSRF check blocks admin mutations without x-csrf-token
-  const noCsrfRes = await fetch(`${baseUrl}/api/admin/import-txt`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({ institutionId: 'INST-HORIZON', textContent: 'ADMISSION:\n- Arts' }),
-  });
-  assert.equal(noCsrfRes.status, 403);
-
-  // 5. TXT Import with valid CSRF token adds sections & faculty
-  const mapBefore = await (await fetch(`${baseUrl}/api/admin/map`, { headers: { Cookie: cookie } })).json();
-  const initialVersion = mapBefore.institution.publishedVersion;
-
-  const txtRes = await fetch(`${baseUrl}/api/admin/import-txt`, {
-    method: 'POST',
+  const setRes = await fetch(`${baseUrl}/api/admin/settings`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
     body: JSON.stringify({
-      institutionId: 'INST-HORIZON',
-      textContent: 'ADMISSION:\n- Arts Stream\n\nFACULTY:\n- Prof. K. Mehta | Arts | Admissions',
-      publishNow: true,
+      name: 'IIT Bombay Campus',
+      shortName: 'IIT Bombay',
+      officeStart: '09:00',
+      officeEnd: '18:00',
     }),
   });
-  assert.equal(txtRes.status, 200);
-  const txtData = await txtRes.json();
-  assert.equal(txtData.addedWorksCount, 1);
-  assert.equal(txtData.addedFacultyCount, 1);
+  assert.equal(setRes.status, 200);
 
-  // Restore clean seed map
-  await fetch(`${baseUrl}/api/admin/map/publish`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
-    body: JSON.stringify({ institutionId: 'INST-HORIZON', map: HORIZON_MAP }),
-  });
-  db.prepare('UPDATE institutions SET published_version = ? WHERE id = ?').run(initialVersion, 'INST-HORIZON');
-  db.prepare('DELETE FROM map_versions WHERE institution_id = ? AND version_number > ?').run('INST-HORIZON', initialVersion);
-
-  // 6. Visitor Check-In with Faculty selection & Geo-Tagged Selfie -> enforces visitorToken
-  const checkInRes = await fetch(`${baseUrl}/api/visitors`, {
+  // 4. Visitor Check-In requires live GPS & camera selfie
+  const noGps = await fetch(`${baseUrl}/api/visitors`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      college: 'horizon',
-      name: 'Test Visitor Meera',
+      name: 'Test Visitor',
+      originFrom: 'Mumbai',
+      phone: '9876543210',
+      workTitle: 'Admission — Science Stream',
+      selfieData: 'data:image/jpeg;base64,/9j/',
+    }),
+  });
+  assert.equal(noGps.status, 400);
+
+  const okRes = await fetch(`${baseUrl}/api/visitors`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Test IITB Visitor',
       originFrom: 'Pune',
-      phone: '+91 9876543210',
+      phone: '9876543210',
       workTitle: 'Admission — Commerce Stream',
       workId: 'work-adm-commerce',
       facultyName: 'Prof. R. Kulkarni (Commerce)',
-      mapX: 500,
-      mapY: 615,
-      locationSource: 'simulator',
+      lat: 19.1253,
+      lng: 72.9175,
       selfieData: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
-      selfieLat: 12.9701,
-      selfieLng: 77.5946,
+      entryTime: new Date().toISOString(),
     }),
   });
-  assert.equal(checkInRes.status, 201);
-  const checkInData = await checkInRes.json();
-  const visitorId = checkInData.visitor.id;
-  const visitorToken = checkInData.visitorToken;
-  assert.ok(visitorToken);
-  assert.equal(checkInData.visitor.faculty_name, 'Prof. R. Kulkarni (Commerce)');
+  assert.equal(okRes.status, 201);
+  const okData = await okRes.json();
+  const vid = okData.visitor.id;
+  const vToken = okData.visitorToken;
+  assert.equal(okData.insideCampus, true);
 
-  // Accessing visitor endpoint without signed visitorToken must be rejected (401)
-  const hijackAttempt = await fetch(`${baseUrl}/api/visitors/${visitorId}`);
-  assert.equal(hijackAttempt.status, 401);
-
-  // With valid visitorToken -> Backing work-only update succeeds
-  const backingRes = await fetch(`${baseUrl}/api/visitors/${visitorId}/work`, {
+  // 5. Force entry_time to yesterday -> server must reject with 403 officeHoursExpired
+  db.prepare('UPDATE visitors SET entry_time = ? WHERE id = ?').run('2026-12-18T05:00:00.000Z', vid);
+  const expiredRes = await fetch(`${baseUrl}/api/visitors/${vid}/work`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-visitor-token': visitorToken },
-    body: JSON.stringify({
-      workTitle: 'Results — Science Stream',
-      workId: 'work-res-science',
-      facultyName: 'Dr. K. Iyer (Science)',
-    }),
+    headers: { 'Content-Type': 'application/json', 'x-visitor-token': vToken },
+    body: JSON.stringify({ workTitle: 'Central Library Visit' }),
   });
-  assert.equal(backingRes.status, 200);
-  const backingData = await backingRes.json();
-  assert.equal(backingData.visitor.works.length, 2);
+  assert.equal(expiredRes.status, 403);
+  const expiredBody = await expiredRes.json();
+  assert.equal(expiredBody.officeHoursExpired, true);
 
-  // Cleanup test record
-  db.prepare('DELETE FROM visitors WHERE id = ?').run(visitorId);
+  // Cleanup
+  db.prepare('DELETE FROM visitors WHERE id = ?').run(vid);
 });

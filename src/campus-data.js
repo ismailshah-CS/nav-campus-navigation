@@ -1,5 +1,6 @@
-// Shared dynamic GIS geometry, geofence, Dijkstra shortest-path routing, and work resolver.
-// Supports multi-college institution-owned campus maps in both Node.js and browser ESM/global.
+// Shared Web Mercator GIS geometry, IIT Bombay geofence, Dijkstra shortest-path routing,
+// office-hours time limitation, and work resolver.
+// Identical in Node.js and browser.
 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -9,83 +10,84 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const DEFAULT_CONFIG = {
-    slug: 'horizon',
-    name: 'Horizon Institute of Technology',
-    shortName: 'Horizon Campus',
+    slug: 'iitb',
+    name: 'IIT Bombay Campus',
+    shortName: 'IIT Bombay',
+    welcomeTitle: 'Welcome to Our College',
+    welcomeSubtitle: 'Namaste! Please allow your location and camera to take a quick selfie and get accurate campus directions.',
+    contactInfo: 'Main Gate Security & Visitor Help Desk • Powai, Mumbai',
+    officeStart: '09:00',
+    officeEnd: '18:00',
+    timezone: 'Asia/Kolkata',
     mapWidth: 1000,
     mapHeight: 700,
-    metersPerUnit: 0.6,
-    originLat: 12.9716,
-    originLng: 77.5946,
-    boundaryPolygon: [
-      { x: 95, y: 55 },
-      { x: 905, y: 55 },
-      { x: 940, y: 200 },
-      { x: 940, y: 615 },
-      { x: 640, y: 655 },
-      { x: 500, y: 668 },
-      { x: 360, y: 655 },
-      { x: 70, y: 615 },
-      { x: 70, y: 200 },
-    ],
-    deadZones: [
-      { id: 'dz-library', name: 'Library Lower Arcade (Low Signal Zone)', x: 260, y: 390, radius: 78 },
-      { id: 'dz-eng-basement', name: 'Engineering Lab Basement (Dead Zone)', x: 760, y: 220, radius: 75 },
-    ],
+    // Exact Web Mercator center & zoom matching OpenStreetMap / Google Maps tiles
+    originLat: 19.1315,
+    originLng: 72.9146,
+    tileZoom: 16,
+    boundaryPolygon: [],
+    deadZones: [],
   };
 
+  function worldPx(lat, lng, zoom) {
+    const scale = 256 * Math.pow(2, zoom);
+    const x = ((lng + 180) / 360) * scale;
+    const sinLat = Math.sin((lat * Math.PI) / 180);
+    const clamped = Math.min(Math.max(sinLat, -0.9999), 0.9999);
+    const y = (0.5 - Math.log((1 + clamped) / (1 - clamped)) / (4 * Math.PI)) * scale;
+    return { x, y };
+  }
+
+  function worldPxToLatLng(wx, wy, zoom) {
+    const scale = 256 * Math.pow(2, zoom);
+    const lng = (wx / scale) * 360 - 180;
+    const n = Math.PI - (2 * Math.PI * wy) / scale;
+    const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+  }
+
   function gpsToMap(lat, lng, config = DEFAULT_CONFIG) {
-    const originLat = config.originLat ?? DEFAULT_CONFIG.originLat;
-    const originLng = config.originLng ?? DEFAULT_CONFIG.originLng;
-    const mapWidth = config.mapWidth ?? 1000;
-    const mapHeight = config.mapHeight ?? 700;
-    const metersPerUnit = config.metersPerUnit ?? 0.6;
-    const metersPerDegLat = 111320;
-    const metersPerDegLng = 111320 * Math.cos((originLat * Math.PI) / 180);
-    const dxMeters = (lng - originLng) * metersPerDegLng;
-    const dyMeters = (originLat - lat) * metersPerDegLat;
+    const z = config.tileZoom ?? 16;
+    const W = config.mapWidth ?? 1000;
+    const H = config.mapHeight ?? 700;
+    const center = worldPx(config.originLat ?? DEFAULT_CONFIG.originLat, config.originLng ?? DEFAULT_CONFIG.originLng, z);
+    const pt = worldPx(lat, lng, z);
     return {
-      x: mapWidth / 2 + dxMeters / metersPerUnit,
-      y: mapHeight / 2 + dyMeters / metersPerUnit,
+      x: W / 2 + (pt.x - center.x),
+      y: H / 2 + (pt.y - center.y),
     };
   }
 
   function mapToGps(x, y, config = DEFAULT_CONFIG) {
-    const originLat = config.originLat ?? DEFAULT_CONFIG.originLat;
-    const originLng = config.originLng ?? DEFAULT_CONFIG.originLng;
-    const mapWidth = config.mapWidth ?? 1000;
-    const mapHeight = config.mapHeight ?? 700;
-    const metersPerUnit = config.metersPerUnit ?? 0.6;
-    const metersPerDegLat = 111320;
-    const metersPerDegLng = 111320 * Math.cos((originLat * Math.PI) / 180);
-    const dxMeters = (x - mapWidth / 2) * metersPerUnit;
-    const dyMeters = (y - mapHeight / 2) * metersPerUnit;
-    return {
-      lat: Number((originLat - dyMeters / metersPerDegLat).toFixed(6)),
-      lng: Number((originLng + dxMeters / metersPerDegLng).toFixed(6)),
-    };
+    const z = config.tileZoom ?? 16;
+    const W = config.mapWidth ?? 1000;
+    const H = config.mapHeight ?? 700;
+    const center = worldPx(config.originLat ?? DEFAULT_CONFIG.originLat, config.originLng ?? DEFAULT_CONFIG.originLng, z);
+    return worldPxToLatLng(center.x + (x - W / 2), center.y + (y - H / 2), z);
+  }
+
+  function metersPerPixel(lat, zoom) {
+    return (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
   }
 
   function isInsideCampus(x, y, config = DEFAULT_CONFIG) {
-    const poly = config.boundaryPolygon || DEFAULT_CONFIG.boundaryPolygon;
+    const poly = config.boundaryPolygon || [];
+    if (poly.length < 3) return x >= 40 && x <= 960 && y >= 30 && y <= 670;
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       const xi = poly[i].x;
       const yi = poly[i].y;
       const xj = poly[j].x;
       const yj = poly[j].y;
-      const intersect =
-        yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+      const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
       if (intersect) inside = !inside;
     }
     return inside;
   }
 
   function getDeadZoneAt(x, y, config = DEFAULT_CONFIG) {
-    const zones = config.deadZones || [];
-    for (const dz of zones) {
-      const dist = Math.hypot(x - dz.x, y - dz.y);
-      if (dist <= dz.radius) return dz;
+    for (const dz of config.deadZones || []) {
+      if (Math.hypot(x - dz.x, y - dz.y) <= dz.radius) return dz;
     }
     return null;
   }
@@ -177,12 +179,13 @@
       }
     }
 
-    let totalUnits = 0;
+    let totalPx = 0;
     for (let i = 1; i < points.length; i++) {
-      totalUnits += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+      totalPx += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
     }
-    const distanceMeters = Math.round(totalUnits * (config.metersPerUnit ?? 0.6));
-    const walkMinutes = Math.max(1, Math.round(distanceMeters / 72));
+    const mpp = metersPerPixel(config.originLat ?? DEFAULT_CONFIG.originLat, config.tileZoom ?? 16);
+    const distanceMeters = Math.round(totalPx * mpp);
+    const walkMinutes = Math.max(1, Math.round(distanceMeters / 75));
 
     return { startNodeId, targetNodeId, points, distanceMeters, walkMinutes };
   }
@@ -202,7 +205,7 @@
 
       const stopWords = new Set([
         'the', 'and', 'for', 'with', 'about', 'from', 'meet', 'visit',
-        'work', 'office', 'room', 'block', 'cell', 'center',
+        'work', 'office', 'room', 'block', 'cell', 'center', 'dept', 'department',
       ]);
       let bestMatch = null;
       let bestScore = 0;
@@ -231,15 +234,15 @@
           title: workText.trim(),
           buildingId: bestMatch.buildingId,
           category: 'Custom Work',
-          room: `${bestMatch.room} (Suggested for your work)`,
-          workRangeRadius: bestMatch.workRangeRadius || 125,
+          room: `${bestMatch.room} (Suggested)`,
+          workRangeRadius: bestMatch.workRangeRadius || 105,
           isCustom: true,
         };
       }
     }
 
     const fallbackBldg =
-      buildings.find((b) => b.id === 'admin_block') ||
+      buildings.find((b) => b.id === 'main_building') ||
       buildings.find((b) => b.id !== 'main_gate') ||
       buildings[0];
 
@@ -248,19 +251,80 @@
       title: (workText || 'General Campus Visit').trim(),
       buildingId: fallbackBldg ? fallbackBldg.id : 'main_gate',
       category: 'Custom Work',
-      room: fallbackBldg ? `${fallbackBldg.shortLabel} — Visitor Help Desk` : 'Visitor Desk',
-      workRangeRadius: 125,
+      room: fallbackBldg ? `${fallbackBldg.shortLabel} — Help Desk` : 'Visitor Desk',
+      workRangeRadius: 105,
       isCustom: true,
+    };
+  }
+
+  // Office Hours time-limitation check (e.g., 09:00 to 18:00 in campus timezone)
+  function getTimePartsInZone(date, timeZone) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timeZone || 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const map = {};
+    for (const p of parts) map[p.type] = p.value;
+    const hh = map.hour === '24' ? '00' : map.hour;
+    return {
+      dateStr: `${map.year}-${map.month}-${map.day}`,
+      minutes: Number(hh) * 60 + Number(map.minute),
+      timeStr: `${hh}:${map.minute}`,
+    };
+  }
+
+  function parseHhMm(str, fallbackMins) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(str || '').trim());
+    if (!m) return fallbackMins;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
+
+  function isSessionExpiredByOfficeHours(entryIso, config = DEFAULT_CONFIG, nowDate = new Date()) {
+    const tz = config.timezone || 'Asia/Kolkata';
+    const startMins = parseHhMm(config.officeStart || '09:00', 540);
+    const endMins = parseHhMm(config.officeEnd || '18:00', 1080);
+
+    const entryParts = getTimePartsInZone(new Date(entryIso), tz);
+    const nowParts = getTimePartsInZone(nowDate, tz);
+
+    // Different day -> expired, must re-fill form
+    if (entryParts.dateStr !== nowParts.dateStr) return true;
+    // Past office closing hours -> expired, must re-fill form
+    if (nowParts.minutes >= endMins) return true;
+    // Entered before office hours opened and now in a different window? Still enforce endMins
+    if (nowParts.minutes < startMins && entryParts.minutes >= startMins) return true;
+    return false;
+  }
+
+  function isWithinOfficeHours(config = DEFAULT_CONFIG, nowDate = new Date()) {
+    const tz = config.timezone || 'Asia/Kolkata';
+    const startMins = parseHhMm(config.officeStart || '09:00', 540);
+    const endMins = parseHhMm(config.officeEnd || '18:00', 1080);
+    const nowParts = getTimePartsInZone(nowDate, tz);
+    return {
+      within: nowParts.minutes >= startMins && nowParts.minutes < endMins,
+      currentTime: nowParts.timeStr,
+      officeStart: config.officeStart || '09:00',
+      officeEnd: config.officeEnd || '18:00',
     };
   }
 
   return {
     DEFAULT_CONFIG,
+    worldPx,
     gpsToMap,
     mapToGps,
+    metersPerPixel,
     isInsideCampus,
     getDeadZoneAt,
     computeRoute,
     resolveWorkSelection,
+    isSessionExpiredByOfficeHours,
+    isWithinOfficeHours,
   };
 });

@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { hashPassword } = require('./auth');
-const { HORIZON_MAP, SUMMIT_MAP } = require('./seed-data');
+const { IITB_MAP } = require('./seed-data');
 
 const DATA_DIR = process.env.VERCEL ? '/tmp/nav-data' : path.join(__dirname, '..', 'data');
 if (!fs.existsSync(DATA_DIR)) {
@@ -12,18 +12,6 @@ if (!fs.existsSync(DATA_DIR)) {
 
 const DB_PATH = path.join(DATA_DIR, 'nav.db');
 const db = new DatabaseSync(DB_PATH);
-
-// Upgrade legacy v1 schema cleanly if institutions table is missing
-const hasInstitutions = db
-  .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='institutions'")
-  .get();
-
-if (!hasInstitutions) {
-  db.exec(`
-    DROP TABLE IF EXISTS visit_works;
-    DROP TABLE IF EXISTS visitors;
-  `);
-}
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -49,7 +37,7 @@ db.exec(`
     institution_id TEXT NOT NULL,
     email TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
-    role TEXT NOT NULL, -- 'platform_admin' | 'college_admin'
+    role TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
     FOREIGN KEY (institution_id) REFERENCES institutions(id) ON DELETE CASCADE
@@ -59,7 +47,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     institution_id TEXT NOT NULL,
     version_number INTEGER NOT NULL,
-    status TEXT NOT NULL, -- 'draft' | 'published'
+    status TEXT NOT NULL,
     snapshot_json TEXT NOT NULL,
     published_by TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -70,7 +58,7 @@ db.exec(`
     id TEXT PRIMARY KEY,
     institution_id TEXT NOT NULL,
     label TEXT NOT NULL,
-    target_mode TEXT NOT NULL DEFAULT 'visitor', -- 'visitor' | 'student'
+    target_mode TEXT NOT NULL DEFAULT 'visitor',
     target_node TEXT NOT NULL DEFAULT 'main_gate',
     created_at TEXT NOT NULL,
     FOREIGN KEY (institution_id) REFERENCES institutions(id) ON DELETE CASCADE
@@ -84,7 +72,7 @@ db.exec(`
     phone TEXT NOT NULL,
     current_work TEXT NOT NULL,
     current_building_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'active', -- 'active' | 'offline_zone' | 'exited'
+    status TEXT NOT NULL DEFAULT 'active', -- 'active' | 'offline_zone' | 'exited' | 'expired'
     entry_time TEXT NOT NULL,
     entry_time_local TEXT NOT NULL,
     exit_time TEXT,
@@ -128,9 +116,12 @@ db.exec(`
   );
 `);
 
+const COLLEGE_ID = 'INST-COLLEGE';
+
 function formatLocalTimestamp(isoString) {
   const date = isoString ? new Date(isoString) : new Date();
   return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -141,9 +132,19 @@ function formatLocalTimestamp(isoString) {
   });
 }
 
-function seedInstitution(instId, mapObj, adminEmail, adminName, adminPass) {
+function seedSingleCollege() {
   const now = new Date().toISOString();
-  const mapJson = JSON.stringify(mapObj);
+  const mapJson = JSON.stringify(IITB_MAP);
+
+  db.exec(`
+    DELETE FROM visit_works;
+    DELETE FROM visitors;
+    DELETE FROM qr_codes;
+    DELETE FROM map_versions;
+    DELETE FROM users;
+    DELETE FROM audit_logs;
+    DELETE FROM institutions;
+  `);
 
   db.prepare(`
     INSERT INTO institutions (
@@ -152,14 +153,14 @@ function seedInstitution(instId, mapObj, adminEmail, adminName, adminPass) {
       draft_map_json, published_map_json, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
   `).run(
-    instId,
-    mapObj.config.slug,
-    mapObj.config.name,
-    mapObj.config.shortName,
-    mapObj.config.originLat,
-    mapObj.config.originLng,
-    JSON.stringify(mapObj.config.boundaryPolygon),
-    JSON.stringify(mapObj.config.deadZones || []),
+    COLLEGE_ID,
+    IITB_MAP.config.slug,
+    IITB_MAP.config.name,
+    IITB_MAP.config.shortName,
+    IITB_MAP.config.originLat,
+    IITB_MAP.config.originLng,
+    JSON.stringify(IITB_MAP.config.boundaryPolygon),
+    JSON.stringify(IITB_MAP.config.deadZones || []),
     mapJson,
     mapJson,
     now
@@ -167,81 +168,37 @@ function seedInstitution(instId, mapObj, adminEmail, adminName, adminPass) {
 
   db.prepare(`
     INSERT INTO map_versions (institution_id, version_number, status, snapshot_json, published_by, created_at)
-    VALUES (?, 1, 'published', ?, ?, ?)
-  `).run(instId, mapJson, adminEmail, now);
+    VALUES (?, 1, 'published', ?, 'admin@college.edu', ?)
+  `).run(COLLEGE_ID, mapJson, now);
 
   db.prepare(`
     INSERT INTO users (id, institution_id, email, name, role, password_hash, created_at)
-    VALUES (?, ?, ?, ?, 'college_admin', ?, ?)
-  `).run(`USR-${crypto.randomBytes(4).toString('hex')}`, instId, adminEmail, adminName, hashPassword(adminPass), now);
+    VALUES (?, ?, 'admin@college.edu', 'Campus Administrator', 'college_admin', ?, ?)
+  `).run(`USR-${crypto.randomBytes(4).toString('hex')}`, COLLEGE_ID, hashPassword('College@2026'), now);
 
   db.prepare(`
     INSERT INTO qr_codes (id, institution_id, label, target_mode, target_node, created_at)
-    VALUES (?, ?, ?, 'visitor', 'main_gate', ?)
-  `).run(`QR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`, instId, 'Main Entry Gate (Visitor Check-In)', now);
-
-  db.prepare(`
-    INSERT INTO qr_codes (id, institution_id, label, target_mode, target_node, created_at)
-    VALUES (?, ?, ?, 'student', 'admin_block', ?)
-  `).run(`QR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`, instId, 'Admin Block Courtyard (Student Map)', now);
-}
-
-// Seed initial multi-college data if empty
-const existingCount = db.prepare('SELECT COUNT(*) AS c FROM institutions').get().c;
-if (existingCount === 0) {
-  seedInstitution('INST-HORIZON', HORIZON_MAP, 'admin@horizon.edu', 'Horizon Campus Admin', 'Horizon@2026');
-  seedInstitution('INST-SUMMIT', SUMMIT_MAP, 'admin@summit.edu', 'Summit Campus Admin', 'Summit@2026');
-
-  const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO users (id, institution_id, email, name, role, password_hash, created_at)
-    VALUES (?, 'INST-HORIZON', 'platform@nav.edu', 'Platform Super Admin', 'platform_admin', ?, ?)
-  `).run(`USR-PLATFORM`, hashPassword('Platform@2026'), now);
+    VALUES (?, ?, 'Main Gate Visitor QR', 'visitor', 'main_gate', ?)
+  `).run(`QR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`, COLLEGE_ID, now);
 
   db.prepare(`
     INSERT INTO audit_logs (institution_id, user_email, user_role, action, details, created_at)
-    VALUES ('INST-HORIZON', 'platform@nav.edu', 'platform_admin', 'SYSTEM_SEED', 'Initialized multi-college platform with Horizon & Summit campuses (v1 published).', ?)
-  `).run(now);
-} else {
-  // Ensure existing DB rows get faculty_name column & facultyList without losing visitor records
-  const visCols = db.prepare('PRAGMA table_info(visitors)').all().map((c) => c.name);
-  if (!visCols.includes('faculty_name')) {
-    db.exec('ALTER TABLE visitors ADD COLUMN faculty_name TEXT;');
-  }
-  const workCols = db.prepare('PRAGMA table_info(visit_works)').all().map((c) => c.name);
-  if (!workCols.includes('faculty_name')) {
-    db.exec('ALTER TABLE visit_works ADD COLUMN faculty_name TEXT;');
-  }
-  const hRow = db.prepare("SELECT published_map_json FROM institutions WHERE id = 'INST-HORIZON'").get();
-  if (hRow) {
-    const parsed = JSON.parse(hRow.published_map_json);
-    if (!parsed.facultyList) {
-      const jsonH = JSON.stringify(HORIZON_MAP);
-      db.prepare("UPDATE institutions SET draft_map_json = ?, published_map_json = ? WHERE id = 'INST-HORIZON'").run(jsonH, jsonH);
-      const jsonS = JSON.stringify(SUMMIT_MAP);
-      db.prepare("UPDATE institutions SET draft_map_json = ?, published_map_json = ? WHERE id = 'INST-SUMMIT'").run(jsonS, jsonS);
-    }
-  }
+    VALUES (?, 'system', 'college_admin', 'SYSTEM_INIT', 'Initialized single-college IIT Bombay Campus map (v1).', ?)
+  `).run(COLLEGE_ID, now);
 }
 
-function listInstitutions() {
-  return db
-    .prepare('SELECT id, slug, name, short_name, origin_lat, origin_lng, published_version, created_at FROM institutions ORDER BY created_at ASC')
-    .all();
+// Initialize or migrate from old multi-college seed to single-college IITB layout
+const instRows = db.prepare('SELECT id, slug FROM institutions').all();
+if (instRows.length === 0 || instRows.some((r) => r.id !== COLLEGE_ID)) {
+  seedSingleCollege();
 }
 
-function getInstitutionBySlugOrId(identifier) {
-  if (!identifier) {
-    return db.prepare('SELECT * FROM institutions ORDER BY created_at ASC LIMIT 1').get();
-  }
-  return (
-    db.prepare('SELECT * FROM institutions WHERE id = ? OR slug = ?').get(identifier, identifier) ||
-    null
-  );
+function getCollege() {
+  return db.prepare('SELECT * FROM institutions WHERE id = ?').get(COLLEGE_ID);
 }
 
-function getPublishedMap(identifier) {
-  const inst = getInstitutionBySlugOrId(identifier);
+function getPublishedMap() {
+  const inst = getCollege();
   if (!inst) return null;
   return {
     institution: {
@@ -255,8 +212,8 @@ function getPublishedMap(identifier) {
   };
 }
 
-function getDraftAndPublishedMap(institutionId) {
-  const inst = getInstitutionBySlugOrId(institutionId);
+function getDraftAndPublishedMap() {
+  const inst = getCollege();
   if (!inst) return null;
   return {
     institution: {
@@ -274,89 +231,88 @@ function getDraftAndPublishedMap(institutionId) {
   };
 }
 
-function saveDraftMap(institutionId, draftMapObj, user) {
+function saveDraftMap(draftMapObj, user) {
   db.prepare('UPDATE institutions SET draft_map_json = ? WHERE id = ?').run(
     JSON.stringify(draftMapObj),
-    institutionId
+    COLLEGE_ID
   );
-  logAudit(institutionId, user.email, user.role, 'SAVE_DRAFT_MAP', 'Saved unpublished draft campus map edits.');
-  return getDraftAndPublishedMap(institutionId);
+  logAudit(COLLEGE_ID, user.email, user.role, 'SAVE_DRAFT_MAP', 'Saved draft map changes.');
+  return getDraftAndPublishedMap();
 }
 
-function publishMap(institutionId, draftMapObj, user) {
-  const inst = getInstitutionBySlugOrId(institutionId);
+function publishMap(draftMapObj, user) {
+  const inst = getCollege();
   if (!inst) return null;
   const now = new Date().toISOString();
   const nextVersion = (inst.published_version || 1) + 1;
-  const mapToPublish = draftMapObj ? JSON.stringify(draftMapObj) : inst.draft_map_json;
+  const mapObj = draftMapObj || JSON.parse(inst.draft_map_json);
+  const mapJson = JSON.stringify(mapObj);
 
   db.prepare(`
     UPDATE institutions
-    SET draft_map_json = ?, published_map_json = ?, published_version = ?
+    SET name = ?, short_name = ?, origin_lat = ?, origin_lng = ?,
+        draft_map_json = ?, published_map_json = ?, published_version = ?
     WHERE id = ?
-  `).run(mapToPublish, mapToPublish, nextVersion, institutionId);
+  `).run(
+    mapObj.config.name || inst.name,
+    mapObj.config.shortName || inst.short_name,
+    mapObj.config.originLat || inst.origin_lat,
+    mapObj.config.originLng || inst.origin_lng,
+    mapJson,
+    mapJson,
+    nextVersion,
+    COLLEGE_ID
+  );
 
   db.prepare(`
     INSERT INTO map_versions (institution_id, version_number, status, snapshot_json, published_by, created_at)
     VALUES (?, ?, 'published', ?, ?, ?)
-  `).run(institutionId, nextVersion, mapToPublish, user.email, now);
+  `).run(COLLEGE_ID, nextVersion, mapJson, user.email, now);
 
-  logAudit(
-    institutionId,
-    user.email,
-    user.role,
-    'PUBLISH_MAP',
-    `Published Campus Map v${nextVersion} to students and visitors.`
-  );
-  return getDraftAndPublishedMap(institutionId);
+  logAudit(COLLEGE_ID, user.email, user.role, 'PUBLISH_MAP', `Published campus map v${nextVersion}.`);
+  return getDraftAndPublishedMap();
 }
 
-function createInstitution({ name, shortName, slug, originLat, originLng, adminEmail, adminName, adminPass }, actor) {
-  const cleanSlug = String(slug).trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
-  const instId = `INST-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  const starterMap = {
-    config: {
-      slug: cleanSlug,
-      name: name.trim(),
-      shortName: (shortName || name).trim(),
-      mapWidth: 1000,
-      mapHeight: 700,
-      metersPerUnit: 0.6,
-      originLat: Number(originLat) || 12.9716,
-      originLng: Number(originLng) || 77.5946,
-      boundaryPolygon: [
-        { x: 100, y: 70 },
-        { x: 900, y: 70 },
-        { x: 920, y: 620 },
-        { x: 500, y: 660 },
-        { x: 80, y: 620 },
-      ],
-      deadZones: [],
-    },
-    buildings: [
-      { id: 'main_gate', name: 'Main Gate', shortLabel: 'Main Gate', category: 'Entry / Exit', x: 500, y: 615, width: 120, height: 44, color: '#0f766e', description: 'Visitor Check-In Gate', floors: [{ floor: 0, name: 'Gate', rooms: ['Security Desk'] }] },
-      { id: 'admin_block', name: 'Administration Block', shortLabel: 'Admin Block', category: 'Administration', x: 500, y: 420, width: 165, height: 80, color: '#1d4ed8', description: 'Admissions & Help Desk', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Reception'] }] },
-    ],
-    graphNodes: {
-      main_gate: { x: 500, y: 615 },
-      admin_block: { x: 500, y: 420 },
-    },
-    graphEdges: [['main_gate', 'admin_block']],
-    workOptions: [
-      { id: `${cleanSlug}-adm`, title: 'Admissions / Help Desk', buildingId: 'admin_block', category: 'Administration', room: 'Ground Floor', keywords: 'admission office help desk', workRangeRadius: 125 },
-      { id: `${cleanSlug}-exit`, title: 'Exit Campus — Return to Main Gate', buildingId: 'main_gate', category: 'Exit', room: 'Main Gate', keywords: 'exit back gate', workRangeRadius: 110 },
-    ],
-  };
+function updateCollegeSettings(settings, user) {
+  const bundle = getDraftAndPublishedMap();
+  const draft = structuredClone(bundle.draftMap);
+  const pub = structuredClone(bundle.publishedMap);
 
-  seedInstitution(
-    instId,
-    starterMap,
-    adminEmail.trim().toLowerCase(),
-    (adminName || `${shortName} Admin`).trim(),
-    adminPass
+  for (const target of [draft.config, pub.config]) {
+    if (settings.name) target.name = String(settings.name).trim();
+    if (settings.shortName) target.shortName = String(settings.shortName).trim();
+    if (settings.welcomeTitle) target.welcomeTitle = String(settings.welcomeTitle).trim();
+    if (settings.welcomeSubtitle !== undefined) target.welcomeSubtitle = String(settings.welcomeSubtitle).trim();
+    if (settings.contactInfo !== undefined) target.contactInfo = String(settings.contactInfo).trim();
+    if (settings.officeStart) target.officeStart = String(settings.officeStart).trim();
+    if (settings.officeEnd) target.officeEnd = String(settings.officeEnd).trim();
+    if (Number.isFinite(Number(settings.originLat))) target.originLat = Number(settings.originLat);
+    if (Number.isFinite(Number(settings.originLng))) target.originLng = Number(settings.originLng);
+  }
+
+  db.prepare(`
+    UPDATE institutions
+    SET name = ?, short_name = ?, origin_lat = ?, origin_lng = ?,
+        draft_map_json = ?, published_map_json = ?
+    WHERE id = ?
+  `).run(
+    pub.config.name,
+    pub.config.shortName,
+    pub.config.originLat,
+    pub.config.originLng,
+    JSON.stringify(draft),
+    JSON.stringify(pub),
+    COLLEGE_ID
   );
-  logAudit(instId, actor.email, actor.role, 'CREATE_INSTITUTION', `Registered institution ${name} (${cleanSlug})`);
-  return getInstitutionBySlugOrId(instId);
+
+  logAudit(
+    COLLEGE_ID,
+    user.email,
+    user.role,
+    'UPDATE_SETTINGS',
+    `Updated college customization & office hours (${pub.config.officeStart} - ${pub.config.officeEnd}).`
+  );
+  return getDraftAndPublishedMap();
 }
 
 function getUserByEmail(email) {
@@ -367,41 +323,34 @@ function updateUserPassword(userId, newPassword) {
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), userId);
 }
 
-function listUsersByInstitution(institutionId) {
-  return db
-    .prepare('SELECT id, institution_id, email, name, role, created_at FROM users WHERE institution_id = ? ORDER BY created_at ASC')
-    .all(institutionId);
+function listQrCodes() {
+  return db.prepare('SELECT * FROM qr_codes WHERE institution_id = ? ORDER BY created_at DESC').all(COLLEGE_ID);
 }
 
-function listQrCodes(institutionId) {
-  return db.prepare('SELECT * FROM qr_codes WHERE institution_id = ? ORDER BY created_at DESC').all(institutionId);
-}
-
-function createQrCode(institutionId, { label, targetMode, targetNode }, user) {
+function createQrCode({ label, targetNode }, user) {
   const id = `QR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const now = new Date().toISOString();
   db.prepare(
-    'INSERT INTO qr_codes (id, institution_id, label, target_mode, target_node, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, institutionId, label.trim(), targetMode || 'visitor', targetNode || 'main_gate', now);
-  logAudit(institutionId, user.email, user.role, 'CREATE_QR', `Created ${targetMode} QR code "${label}" at ${targetNode}`);
+    "INSERT INTO qr_codes (id, institution_id, label, target_mode, target_node, created_at) VALUES (?, ?, ?, 'visitor', ?, ?)"
+  ).run(id, COLLEGE_ID, label.trim(), targetNode || 'main_gate', now);
+  logAudit(COLLEGE_ID, user.email, user.role, 'CREATE_QR', `Created visitor QR "${label}" at ${targetNode}`);
   return db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(id);
 }
 
 function logAudit(institutionId, userEmail, userRole, action, details) {
   db.prepare(
     'INSERT INTO audit_logs (institution_id, user_email, user_role, action, details, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(institutionId, userEmail, userRole, action, details, new Date().toISOString());
+  ).run(institutionId || COLLEGE_ID, userEmail, userRole, action, details, new Date().toISOString());
 }
 
-function listAuditLogs(institutionId) {
+function listAuditLogs() {
   return db
     .prepare('SELECT * FROM audit_logs WHERE institution_id = ? ORDER BY id DESC LIMIT 60')
-    .all(institutionId);
+    .all(COLLEGE_ID);
 }
 
 function createVisitor({
   id,
-  institutionId,
   name,
   originFrom,
   phone,
@@ -434,7 +383,7 @@ function createVisitor({
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
-    institutionId,
+    COLLEGE_ID,
     name,
     originFrom,
     phone,
@@ -462,7 +411,7 @@ function createVisitor({
   db.prepare(`
     INSERT INTO visit_works (visitor_id, institution_id, work_title, building_id, faculty_name, is_custom, started_at, started_at_local)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, institutionId, workTitle, buildingId, facultyName || null, isCustom ? 1 : 0, nowIso, nowLocal);
+  `).run(id, COLLEGE_ID, workTitle, buildingId, facultyName || null, isCustom ? 1 : 0, nowIso, nowLocal);
 
   return getVisitorById(id);
 }
@@ -482,7 +431,7 @@ function addVisitorWork(visitorId, { workTitle, buildingId, facultyName, isCusto
   db.prepare(`
     INSERT INTO visit_works (visitor_id, institution_id, work_title, building_id, faculty_name, is_custom, started_at, started_at_local)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(visitorId, existing.institution_id, workTitle, buildingId, facultyName || null, isCustom ? 1 : 0, nowIso, nowLocal);
+  `).run(visitorId, COLLEGE_ID, workTitle, buildingId, facultyName || null, isCustom ? 1 : 0, nowIso, nowLocal);
 
   return getVisitorById(visitorId);
 }
@@ -511,7 +460,8 @@ function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, 
       WHERE id = ?
     `).run(exitIso, exitLocal, nowIso, lat ?? null, lng ?? null, mapX ?? null, mapY ?? null, locationSource || existing.location_source, visitorId);
   } else {
-    const nextStatus = existing.status === 'exited' ? 'exited' : isOfflineZone ? 'offline_zone' : 'active';
+    const locked = existing.status === 'exited' || existing.status === 'expired';
+    const nextStatus = locked ? existing.status : isOfflineZone ? 'offline_zone' : 'active';
     db.prepare(`
       UPDATE visitors
       SET status = ?,
@@ -525,7 +475,7 @@ function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, 
       WHERE id = ?
     `).run(
       nextStatus,
-      existing.status === 'exited' ? 0 : 1,
+      locked ? 0 : 1,
       nowIso,
       lat ?? null,
       lng ?? null,
@@ -535,6 +485,20 @@ function updateVisitorLocation(visitorId, { lat, lng, mapX, mapY, insideCampus, 
       visitorId
     );
   }
+  return getVisitorById(visitorId);
+}
+
+function markVisitorExpired(visitorId) {
+  const nowIso = new Date().toISOString();
+  const nowLocal = formatLocalTimestamp(nowIso);
+  db.prepare(`
+    UPDATE visitors
+    SET status = 'expired',
+        inside_campus = 0,
+        exit_time = COALESCE(exit_time, ?),
+        exit_time_local = COALESCE(exit_time_local, ?)
+    WHERE id = ?
+  `).run(nowIso, nowLocal, visitorId);
   return getVisitorById(visitorId);
 }
 
@@ -571,34 +535,23 @@ function getVisitorById(visitorId) {
   return { ...visitor, works };
 }
 
-function listVisitors({ institutionId, status, search } = {}) {
-  let sql = 'SELECT * FROM visitors';
-  const conditions = [];
-  const params = [];
+function listVisitors({ status, search } = {}) {
+  let sql = 'SELECT * FROM visitors WHERE institution_id = ?';
+  const params = [COLLEGE_ID];
 
-  if (institutionId) {
-    conditions.push('institution_id = ?');
-    params.push(institutionId);
-  }
   if (status && status !== 'all') {
-    conditions.push('status = ?');
+    sql += ' AND status = ?';
     params.push(status);
   }
   if (search && search.trim()) {
-    conditions.push('(name LIKE ? OR origin_from LIKE ? OR phone LIKE ? OR current_work LIKE ?)');
+    sql += ' AND (name LIKE ? OR origin_from LIKE ? OR phone LIKE ? OR current_work LIKE ?)';
     const q = `%${search.trim()}%`;
     params.push(q, q, q, q);
-  }
-  if (conditions.length > 0) {
-    sql += ' WHERE ' + conditions.join(' AND ');
   }
   sql += ' ORDER BY entry_time DESC';
 
   const visitors = db.prepare(sql).all(...params);
-  const allWorks = institutionId
-    ? db.prepare('SELECT * FROM visit_works WHERE institution_id = ? ORDER BY id ASC').all(institutionId)
-    : db.prepare('SELECT * FROM visit_works ORDER BY id ASC').all();
-
+  const allWorks = db.prepare('SELECT * FROM visit_works WHERE institution_id = ? ORDER BY id ASC').all(COLLEGE_ID);
   const worksByVisitor = new Map();
   for (const w of allWorks) {
     if (!worksByVisitor.has(w.visitor_id)) worksByVisitor.set(w.visitor_id, []);
@@ -607,55 +560,30 @@ function listVisitors({ institutionId, status, search } = {}) {
   return visitors.map((v) => ({ ...v, works: worksByVisitor.get(v.id) || [] }));
 }
 
-function getStats(institutionId) {
-  const where = institutionId ? 'WHERE institution_id = ?' : '';
-  const args = institutionId ? [institutionId] : [];
-  const total = db.prepare(`SELECT COUNT(*) AS c FROM visitors ${where}`).get(...args).c;
+function getStats() {
+  const total = db.prepare('SELECT COUNT(*) AS c FROM visitors WHERE institution_id = ?').get(COLLEGE_ID).c;
   const active = db
-    .prepare(
-      `SELECT COUNT(*) AS c FROM visitors ${where ? where + ' AND' : 'WHERE'} status IN ('active', 'offline_zone')`
-    )
-    .get(...args).c;
+    .prepare("SELECT COUNT(*) AS c FROM visitors WHERE institution_id = ? AND status IN ('active', 'offline_zone')")
+    .get(COLLEGE_ID).c;
   const offlineZone = db
-    .prepare(
-      `SELECT COUNT(*) AS c FROM visitors ${where ? where + ' AND' : 'WHERE'} status = 'offline_zone'`
-    )
-    .get(...args).c;
+    .prepare("SELECT COUNT(*) AS c FROM visitors WHERE institution_id = ? AND status = 'offline_zone'")
+    .get(COLLEGE_ID).c;
   const exited = db
-    .prepare(
-      `SELECT COUNT(*) AS c FROM visitors ${where ? where + ' AND' : 'WHERE'} status = 'exited'`
-    )
-    .get(...args).c;
-
-  const exitedRows = db
-    .prepare(
-      `SELECT entry_time, exit_time FROM visitors ${where ? where + ' AND' : 'WHERE'} exit_time IS NOT NULL`
-    )
-    .all(...args);
-  let avgMinutes = 0;
-  if (exitedRows.length > 0) {
-    const sumMs = exitedRows.reduce((acc, r) => {
-      const diff = new Date(r.exit_time).getTime() - new Date(r.entry_time).getTime();
-      return acc + Math.max(0, diff);
-    }, 0);
-    avgMinutes = Math.round(sumMs / exitedRows.length / 60000);
-  }
-
-  return { total, active, offlineZone, exited, avgMinutes };
+    .prepare("SELECT COUNT(*) AS c FROM visitors WHERE institution_id = ? AND status IN ('exited', 'expired')")
+    .get(COLLEGE_ID).c;
+  return { total, active, offlineZone, exited };
 }
 
 module.exports = {
   db,
-  listInstitutions,
-  getInstitutionBySlugOrId,
+  COLLEGE_ID,
   getPublishedMap,
   getDraftAndPublishedMap,
   saveDraftMap,
   publishMap,
-  createInstitution,
+  updateCollegeSettings,
   getUserByEmail,
   updateUserPassword,
-  listUsersByInstitution,
   listQrCodes,
   createQrCode,
   logAudit,
@@ -663,6 +591,7 @@ module.exports = {
   createVisitor,
   addVisitorWork,
   updateVisitorLocation,
+  markVisitorExpired,
   recordVisitorExit,
   getVisitorById,
   listVisitors,

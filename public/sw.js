@@ -1,17 +1,15 @@
-const CACHE_NAME = 'nav-campus-v6';
+const CACHE_NAME = 'nav-campus-v7';
+const TILE_CACHE = 'nav-iitb-tiles-v1';
+
 const APP_SHELL = [
   '/',
   '/index.html',
-  '/student',
-  '/student.html',
-  '/docs',
-  '/docs.html',
   '/styles.css',
   '/app.js',
-  '/student.js',
   '/map-engine.js',
   '/shared/campus-data.js',
   '/manifest.webmanifest',
+  '/assets/namaste.jpg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -24,7 +22,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== TILE_CACHE).map((k) => caches.delete(k)))
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -34,12 +34,30 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Cache IIT Bombay map tiles persistently for low/no internet areas
+  if (url.hostname.includes('tile.openstreetmap.org') || url.hostname.includes('basemaps.cartocdn.com')) {
+    event.respondWith(
+      caches.open(TILE_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          const netFetch = fetch(request)
+            .then((res) => {
+              if (res && res.ok) cache.put(request, res.clone());
+              return res;
+            })
+            .catch(() => cached);
+          return cached || netFetch;
+        })
+      )
+    );
+    return;
+  }
+
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin')) {
     event.respondWith(fetch(request));
     return;
   }
 
-  // Network-first so updates apply immediately, falling back to cache in offline dead zones
   event.respondWith(
     fetch(request)
       .then((response) => {

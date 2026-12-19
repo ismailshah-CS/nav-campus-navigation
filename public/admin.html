@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NAV — College Admin Dashboard</title>
+  <title>NAV — College Admin Panel</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -12,14 +12,12 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">NAV</div>
         <div>
-          <div class="brand-title">College Admin Panel</div>
+          <div id="admin-college-heading" class="brand-title">College Admin Panel</div>
           <div id="admin-user-subtitle" class="brand-sub">Signed In</div>
         </div>
       </div>
       <div class="topbar-actions">
-        <label for="admin-inst-select" class="visually-hidden">College</label>
-        <select id="admin-inst-select" class="college-select-pill"></select>
-        <a class="nav-link" href="/docs">System Flow</a>
+        <a class="nav-link" href="/" target="_blank">View Visitor Page</a>
         <button type="button" id="btn-logout" class="btn btn-sm btn-secondary">Sign Out</button>
       </div>
     </div>
@@ -32,13 +30,13 @@
       <button type="button" class="sidebar-btn" data-tab="visitors">Visitors &amp; Photos</button>
       <button type="button" class="sidebar-btn" data-tab="qrcodes">QR Posters</button>
 
-      <div class="sidebar-section-label">Campus Setup</div>
+      <div class="sidebar-section-label">Customize College</div>
+      <button type="button" class="sidebar-btn" data-tab="settings">College Settings &amp; Hours</button>
       <button type="button" class="sidebar-btn" data-tab="floors">Sections &amp; Faculty (.txt)</button>
       <button type="button" class="sidebar-btn" data-tab="editor">Campus Map Editor</button>
 
       <div class="sidebar-section-label">Security</div>
       <button type="button" class="sidebar-btn" data-tab="audit">Security &amp; Logs</button>
-      <button type="button" id="nav-institutions-btn" class="sidebar-btn" data-tab="institutions" hidden>Colleges</button>
     </aside>
 
     <main class="admin-content">
@@ -62,14 +60,14 @@
             <div id="kpi-offline" class="kpi-value" style="color:var(--warn);">0</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Exited Visitors</div>
+            <div class="kpi-label">Exited / Expired</div>
             <div id="kpi-exited" class="kpi-value">0</div>
           </div>
         </div>
 
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-            <h1 style="margin:0;font-size:1.15rem;">Live Visitor Campus Map</h1>
+            <h1 style="margin:0;font-size:1.15rem;">Live Campus Visitor Map</h1>
             <span class="hint">Updates automatically every 3 seconds</span>
           </div>
           <div class="map-shell">
@@ -82,14 +80,15 @@
       <section id="tab-visitors" class="admin-tab" hidden>
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem;">
-            <h1 style="margin:0;font-size:1.15rem;">Visitor Records &amp; Gate Selfies</h1>
+            <h1 style="margin:0;font-size:1.15rem;">Visitor Records &amp; Live Selfies</h1>
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
               <input type="search" id="db-search" placeholder="Search name, phone, work…" style="min-height:40px;width:220px;padding:0.45rem 0.75rem;font-size:0.9rem;">
               <select id="db-status-filter" style="min-height:40px;width:auto;padding:0.45rem 0.75rem;font-size:0.9rem;">
                 <option value="all">All Visitors</option>
                 <option value="active">Inside Campus</option>
-                <option value="offline_zone">Offline Area</option>
+                <option value="offline_zone">Low-Signal Area</option>
                 <option value="exited">Exited</option>
+                <option value="expired">Office Hours Expired</option>
               </select>
               <a id="btn-export-csv" href="/api/admin/visitors/export/csv" class="btn btn-sm btn-secondary">Download CSV</a>
             </div>
@@ -99,7 +98,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>Gate Selfie</th>
+                  <th>Live Selfie</th>
                   <th>Visitor</th>
                   <th>From</th>
                   <th>Mobile</th>
@@ -119,36 +118,29 @@
       <section id="tab-qrcodes" class="admin-tab" hidden>
         <div class="admin-grid">
           <div class="card no-print">
-            <h1 style="margin:0 0 0.75rem;font-size:1.15rem;">Create QR Code Poster</h1>
+            <h1 style="margin:0 0 0.75rem;font-size:1.15rem;">Create Visitor QR Poster</h1>
             <form id="qr-create-form" style="display:flex;flex-direction:column;gap:0.8rem;">
               <div class="form-group" style="margin:0;">
-                <label for="qr-label">Where Will You Place This QR?</label>
-                <input type="text" id="qr-label" required placeholder="e.g., Main Gate Stand">
+                <label for="qr-label">Gate / Stand Name</label>
+                <input type="text" id="qr-label" required placeholder="e.g., Main Gate Entry">
               </div>
               <div class="form-group" style="margin:0;">
-                <label for="qr-mode">Who Scans It?</label>
-                <select id="qr-mode">
-                  <option value="visitor">Visitors (Check-In + Selfie + Map)</option>
-                  <option value="student">Students &amp; Staff (Direct Campus Map)</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin:0;">
-                <label for="qr-node">Starting Location on Map</label>
+                <label for="qr-node">Starting Point on Map</label>
                 <select id="qr-node"></select>
               </div>
-              <button type="submit" class="btn btn-primary">Save QR Code</button>
+              <button type="submit" class="btn btn-primary">Save QR Poster</button>
             </form>
 
-            <h2 style="margin:1.25rem 0 0.6rem;font-size:1rem;">Saved QR Codes</h2>
+            <h2 style="margin:1.25rem 0 0.6rem;font-size:1rem;">Saved QR Posters</h2>
             <div id="qr-saved-list" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
           </div>
 
           <div class="card">
             <div class="qr-poster-box">
-              <h2 id="qr-preview-title" style="margin:0;font-size:1.1rem;">Campus Gate QR</h2>
+              <h2 id="qr-preview-title" style="margin:0;font-size:1.1rem;">Main Gate Visitor QR</h2>
               <div id="qr-frame" class="qr-frame">Loading QR…</div>
               <div class="no-print" style="width:100%;text-align:left;">
-                <label for="qr-url-select" style="font-size:0.83rem;">Link Address (Use Wi-Fi IP for mobile phones)</label>
+                <label for="qr-url-select" style="font-size:0.83rem;">QR Link Address</label>
                 <select id="qr-url-select" style="margin-top:0.25rem;min-height:40px;font-size:0.86rem;"></select>
               </div>
               <div class="no-print">
@@ -159,12 +151,63 @@
         </div>
       </section>
 
-      <!-- TAB 4: SECTIONS & FACULTY (.TXT IMPORT + QUICK ADD) -->
+      <!-- TAB 4: COLLEGE SETTINGS & OFFICE HOURS CUSTOMIZATION -->
+      <section id="tab-settings" class="admin-tab" hidden>
+        <div class="card">
+          <h1 style="margin:0 0 0.45rem;font-size:1.18rem;">Customize Your College Page &amp; Office Hours</h1>
+          <p class="hint" style="margin:0 0 1rem;">Change your college name, greeting text, contact footer, GPS map center, and office-hour session expiry time.</p>
+
+          <form id="college-settings-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.9rem;">
+            <div class="form-group" style="margin:0;">
+              <label for="set-name">College Full Name</label>
+              <input type="text" id="set-name" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-short">College Short Name</label>
+              <input type="text" id="set-short" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-welcome-title">Welcome Banner Title</label>
+              <input type="text" id="set-welcome-title" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-contact">Footer Contact Line</label>
+              <input type="text" id="set-contact">
+            </div>
+            <div class="form-group" style="margin:0;grid-column:1 / -1;">
+              <label for="set-welcome-sub">Welcome Subtitle Message</label>
+              <input type="text" id="set-welcome-sub">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-office-start">Office Hours Start (24h HH:MM)</label>
+              <input type="text" id="set-office-start" pattern="\d{2}:\d{2}" required placeholder="09:00">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-office-end">Office Hours End (Visitor form resets after this time)</label>
+              <input type="text" id="set-office-end" pattern="\d{2}:\d{2}" required placeholder="18:00">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-lat">Map Center Latitude</label>
+              <input type="text" id="set-lat" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="set-lng">Map Center Longitude</label>
+              <input type="text" id="set-lng" required>
+            </div>
+            <div style="grid-column:1 / -1;display:flex;align-items:center;gap:0.75rem;">
+              <button type="submit" class="btn btn-primary">Save College Settings</button>
+              <span id="settings-status" class="hint"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 5: SECTIONS & FACULTY (.TXT IMPORT) -->
       <section id="tab-floors" class="admin-tab" hidden>
         <div class="admin-grid">
           <div class="card">
             <h1 style="margin:0 0 0.5rem;font-size:1.15rem;">Import Sections &amp; Faculty from .txt File</h1>
-            <p class="hint" style="margin:0 0 0.85rem;">Upload your `.txt` file (or paste lines like <code>ADMISSION</code>, <code>Commerce</code>, <code>Science</code>, <code>Faculty: Prof. Name | Commerce</code>) to add sections and faculty automatically.</p>
+            <p class="hint" style="margin:0 0 0.85rem;">Upload your `.txt` file or paste lines to add departments, offices, and faculty members.</p>
 
             <form id="txt-import-form" style="display:flex;flex-direction:column;gap:0.75rem;">
               <div class="form-group" style="margin:0;">
@@ -176,7 +219,7 @@
                 <textarea id="txt-paste-area" rows="6" placeholder="ADMISSION:&#10;- Commerce&#10;- Science&#10;&#10;RESULTS:&#10;- Commerce&#10;- Science&#10;&#10;FACULTY:&#10;- Prof. A. Sharma | Commerce | Admissions" style="font:inherit;padding:0.65rem;border:1.5px solid var(--border-strong);border-radius:10px;width:100%;"></textarea>
               </div>
               <label style="display:flex;align-items:center;gap:0.45rem;font-weight:500;">
-                <input type="checkbox" id="txt-publish-now" checked> Publish immediately to Visitor &amp; Student pages
+                <input type="checkbox" id="txt-publish-now" checked> Publish immediately to Visitor page
               </label>
               <button type="submit" class="btn btn-primary">Import Sections &amp; Faculty</button>
             </form>
@@ -201,7 +244,7 @@
               <button type="submit" class="btn btn-secondary">Add to Draft</button>
             </form>
 
-            <h2 style="margin:0 0 0.5rem;font-size:1.05rem;">Current Faculty Selection List</h2>
+            <h2 style="margin:0 0 0.5rem;font-size:1.05rem;">Faculty Selection List</h2>
             <div id="admin-faculty-list" class="room-pill-row" style="margin-bottom:1rem;"></div>
 
             <h2 style="margin:0 0 0.5rem;font-size:1.05rem;">Building Floors</h2>
@@ -210,7 +253,7 @@
         </div>
       </section>
 
-      <!-- TAB 5: CAMPUS MAP EDITOR -->
+      <!-- TAB 6: CAMPUS MAP EDITOR -->
       <section id="tab-editor" class="admin-tab" hidden>
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
@@ -232,7 +275,7 @@
               Upload Custom Map Image
               <input type="file" id="ed-custom-map-file" accept="image/*" style="display:none;">
             </label>
-            <button type="button" id="btn-clear-custom-map" class="tool-chip" hidden>Remove Custom Map</button>
+            <button type="button" id="btn-clear-custom-map" class="tool-chip" hidden>Use IITB Tiles</button>
             <span id="editor-tool-hint" class="hint" style="margin-left:auto;">Click a building to edit, or upload your own campus map image.</span>
           </div>
 
@@ -245,11 +288,11 @@
               <h2 style="margin:0 0 0.75rem;font-size:1rem;">Building Details</h2>
               <div class="form-group" style="margin-bottom:0.7rem;">
                 <label for="ed-bldg-name">Full Name</label>
-                <input type="text" id="ed-bldg-name" placeholder="e.g., Science Block">
+                <input type="text" id="ed-bldg-name" placeholder="e.g., Main Building">
               </div>
               <div class="form-group" style="margin-bottom:0.7rem;">
                 <label for="ed-bldg-short">Short Map Label</label>
-                <input type="text" id="ed-bldg-short" placeholder="e.g., Science">
+                <input type="text" id="ed-bldg-short" placeholder="e.g., Admin">
               </div>
               <div class="form-group" style="margin-bottom:0.7rem;">
                 <label for="ed-bldg-cat">Category</label>
@@ -267,15 +310,15 @@
         </div>
       </section>
 
-      <!-- TAB 6: SECURITY & AUDIT LOGS -->
+      <!-- TAB 7: SECURITY & AUDIT LOGS -->
       <section id="tab-audit" class="admin-tab" hidden>
         <div class="admin-grid">
           <div class="card">
             <h1 style="margin:0 0 0.65rem;font-size:1.15rem;">Security Protection Active</h1>
             <ul class="directions-list" style="margin-bottom:1.15rem;">
-              <li><strong>Anti-Breach Lockout:</strong> 5 failed logins lock the account/IP for 15 minutes.</li>
-              <li><strong>CSRF &amp; Strict Headers:</strong> Every edit/publish requires a session-bound CSRF token, strict CSP, and <code>X-Frame-Options: DENY</code>.</li>
-              <li><strong>College Data Isolation:</strong> Each college can only view its own visitors, selfies, and maps.</li>
+              <li><strong>Anti-Breach Lockout:</strong> 5 failed logins lock access for 15 minutes.</li>
+              <li><strong>CSRF &amp; Strict Headers:</strong> Session-bound CSRF token, strict CSP, and <code>X-Frame-Options: DENY</code>.</li>
+              <li><strong>Office Hours Expiry:</strong> Visitor passes expire after closing time so visitors must re-fill the form.</li>
               <li><strong>CSV Formula Guard:</strong> Exported visitor spreadsheets sanitize formula characters.</li>
             </ul>
 
@@ -312,45 +355,10 @@
           </div>
         </div>
       </section>
-
-      <!-- TAB 7: PLATFORM COLLEGES -->
-      <section id="tab-institutions" class="admin-tab" hidden>
-        <div class="card">
-          <h1 style="margin:0 0 0.75rem;font-size:1.15rem;">Manage Colleges</h1>
-          <div class="admin-grid">
-            <div>
-              <h2 style="margin:0 0 0.5rem;font-size:1rem;">Add New College</h2>
-              <form id="create-inst-form" style="display:flex;flex-direction:column;gap:0.7rem;">
-                <div class="form-group" style="margin:0;">
-                  <label for="inst-name">College Name</label>
-                  <input type="text" id="inst-name" required placeholder="e.g., Meridian College">
-                </div>
-                <div class="form-group" style="margin:0;">
-                  <label for="inst-slug">Short Link Name</label>
-                  <input type="text" id="inst-slug" required placeholder="e.g., meridian">
-                </div>
-                <div class="form-group" style="margin:0;">
-                  <label for="inst-admin-email">Admin Email</label>
-                  <input type="text" id="inst-admin-email" required placeholder="admin@meridian.edu">
-                </div>
-                <div class="form-group" style="margin:0;">
-                  <label for="inst-admin-pass">Admin Password</label>
-                  <input type="text" id="inst-admin-pass" required placeholder="Strong password">
-                </div>
-                <button type="submit" class="btn btn-primary">Create College Workspace</button>
-              </form>
-            </div>
-            <div>
-              <h2 style="margin:0 0 0.5rem;font-size:1rem;">Registered Colleges</h2>
-              <div id="inst-list" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
   </div>
 
-  <!-- Geo-Tagged Selfie Full-Size Modal -->
+  <!-- Live Selfie Full-Size Modal -->
   <dialog id="selfie-modal" class="work-shutter" closedby="any" aria-labelledby="selfie-modal-title">
     <div class="shutter-header">
       <h1 id="selfie-modal-title">Visitor Gate Selfie</h1>

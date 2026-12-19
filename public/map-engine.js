@@ -1,14 +1,12 @@
-// Custom Canvas Campus Map Engine — Google-Maps-style Tiles + Custom Map Upload + Route Tail + Offline PNG Snippet
+// IIT Bombay Web Mercator Slippy Tile + Custom Map + Accurate Route Tail + Offline PNG Snippet Engine
 (function (root) {
   const customImageCache = new Map();
+  const tileCache = new Map(); // "z/x/y" -> { img, loaded, failed }
 
   function getCachedImage(src, onReady) {
     if (!src) return null;
     const entry = customImageCache.get(src);
-    if (entry) {
-      if (entry.loaded) return entry.img;
-      return null;
-    }
+    if (entry) return entry.loaded ? entry.img : null;
     const img = new Image();
     const record = { img, loaded: false };
     customImageCache.set(src, record);
@@ -20,44 +18,46 @@
     return null;
   }
 
+  function getTileImage(z, tx, ty, onReady) {
+    const key = `${z}/${tx}/${ty}`;
+    const existing = tileCache.get(key);
+    if (existing) return existing.loaded ? existing.img : null;
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const record = { img, loaded: false, failed: false };
+    tileCache.set(key, record);
+
+    img.onload = () => {
+      record.loaded = true;
+      if (typeof onReady === 'function') onReady();
+    };
+    img.onerror = () => {
+      if (!record.failed) {
+        record.failed = true;
+        // Fallback tile mirror (Carto Voyager) if primary tile server fails
+        img.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${tx}/${ty}.png`;
+      }
+    };
+    img.src = `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
+    return null;
+  }
+
+  function worldPx(lat, lng, zoom) {
+    const scale = 256 * Math.pow(2, zoom);
+    const x = ((lng + 180) / 360) * scale;
+    const sinLat = Math.sin((lat * Math.PI) / 180);
+    const clamped = Math.min(Math.max(sinLat, -0.9999), 0.9999);
+    const y = (0.5 - Math.log((1 + clamped) / (1 - clamped)) / (4 * Math.PI)) * scale;
+    return { x, y };
+  }
+
   function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
   }
 
-  function pointToSegmentDist(px, py, ax, ay, bx, by) {
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq === 0) return Math.hypot(px - ax, py - ay);
-    let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-  }
-
-  function isPointInWorkRange(x, y, routePoints, targetBuilding, workRangeRadius) {
-    if (targetBuilding) {
-      const dTarget = Math.hypot(x - targetBuilding.x, y - targetBuilding.y);
-      if (dTarget <= (workRangeRadius || 125)) return true;
-    }
-    if (routePoints && routePoints.length >= 2) {
-      for (let i = 1; i < routePoints.length; i++) {
-        const d = pointToSegmentDist(
-          x,
-          y,
-          routePoints[i - 1].x,
-          routePoints[i - 1].y,
-          routePoints[i].x,
-          routePoints[i].y
-        );
-        if (d <= 72) return true;
-      }
-    }
-    return false;
-  }
-
-  // Draw Google-Maps-style directional chevrons along the route tail
-  function drawRouteChevrons(ctx, points, spacing = 36) {
+  function drawRouteChevrons(ctx, points, spacing = 34) {
     if (!points || points.length < 2) return;
     ctx.save();
     ctx.strokeStyle = '#ffffff';
@@ -71,7 +71,7 @@
       const bx = points[i].x;
       const by = points[i].y;
       const segLen = Math.hypot(bx - ax, by - ay);
-      if (segLen < 18) continue;
+      if (segLen < 16) continue;
       const angle = Math.atan2(by - ay, bx - ax);
       const steps = Math.floor(segLen / spacing);
       for (let s = 1; s <= steps; s++) {
@@ -92,16 +92,13 @@
     ctx.restore();
   }
 
-  function drawGoogleStyleBaseTiles(ctx, config) {
+  function drawVectorOfflineFallback(ctx, config) {
     const W = config.mapWidth || 1000;
     const H = config.mapHeight || 700;
-
-    // Google Maps warm pale terrain outside campus
-    ctx.fillStyle = '#e8eaed';
+    ctx.fillStyle = '#eef2f6';
     ctx.fillRect(0, 0, W, H);
 
-    // Tile grid seams (250x250 virtual map tiles so it looks crisp at any zoom)
-    ctx.strokeStyle = 'rgba(154, 160, 166, 0.22)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
     ctx.lineWidth = 1;
     for (let gx = 0; gx <= W; gx += 125) {
       ctx.beginPath();
@@ -115,72 +112,40 @@
       ctx.lineTo(W, gy);
       ctx.stroke();
     }
+  }
 
-    // Perimeter approach road (South Main Road outside gate)
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 650, W, 32);
-    ctx.strokeStyle = '#dadce0';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, 650);
-    ctx.lineTo(W, 650);
-    ctx.moveTo(0, 682);
-    ctx.lineTo(W, 682);
-    ctx.stroke();
+  function drawMercatorTiles(ctx, config, onReady) {
+    const z = config.tileZoom ?? 16;
+    const W = config.mapWidth || 1000;
+    const H = config.mapHeight || 700;
+    const centerWorld = worldPx(config.originLat ?? 19.1315, config.originLng ?? 72.9146, z);
 
-    ctx.fillStyle = '#70757a';
-    ctx.font = '600 10.5px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('CAMPUS APPROACH ROAD', 130, 670);
+    const topLeftWorldX = centerWorld.x - W / 2;
+    const topLeftWorldY = centerWorld.y - H / 2;
 
-    // Campus ground polygon (Google Maps warm light-cream surface)
-    const poly = config.boundaryPolygon || [];
-    if (poly.length >= 3) {
-      ctx.save();
-      ctx.beginPath();
-      poly.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
-      ctx.closePath();
-      ctx.fillStyle = '#f8f9fa';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 6]);
-      ctx.strokeStyle = '#0f766e';
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+    const minTileX = Math.floor(topLeftWorldX / 256);
+    const maxTileX = Math.floor((topLeftWorldX + W) / 256);
+    const minTileY = Math.floor(topLeftWorldY / 256);
+    const maxTileY = Math.floor((topLeftWorldY + H) / 256);
+    const maxIndex = Math.pow(2, z);
+
+    for (let tx = minTileX; tx <= maxTileX; tx++) {
+      for (let ty = minTileY; ty <= maxTileY; ty++) {
+        if (ty < 0 || ty >= maxIndex) continue;
+        const wrappedX = ((tx % maxIndex) + maxIndex) % maxIndex;
+        const img = getTileImage(z, wrappedX, ty, onReady);
+        if (img) {
+          const dx = Math.round(tx * 256 - topLeftWorldX);
+          const dy = Math.round(ty * 256 - topLeftWorldY);
+          ctx.drawImage(img, dx, dy, 256, 256);
+        }
+      }
     }
-
-    // Google Maps green parks & gardens
-    ctx.fillStyle = '#ceead6';
-    drawRoundedRect(ctx, 370, 305, 260, 128, 22);
-    ctx.fill();
-    drawRoundedRect(ctx, 130, 290, 82, 160, 16);
-    ctx.fill();
-    drawRoundedRect(ctx, 795, 315, 95, 90, 16);
-    ctx.fill();
-
-    // Subtle water pond / fountain feature in quad
-    ctx.fillStyle = '#a8dab5';
-    ctx.beginPath();
-    ctx.arc(500, 365, 26, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#9cd3f8';
-    ctx.beginPath();
-    ctx.arc(500, 365, 16, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#137333';
-    ctx.font = '600 10px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Central Lawn', 500, 412);
   }
 
   function drawCampusScene(ctx, state, options = {}) {
     const campusMap = state.campusMap || {};
-    const config = campusMap.config || { mapWidth: 1000, mapHeight: 700, boundaryPolygon: [], deadZones: [] };
+    const config = campusMap.config || { mapWidth: 1000, mapHeight: 700, originLat: 19.1315, originLng: 72.9146, tileZoom: 16, boundaryPolygon: [], deadZones: [] };
     const buildings = campusMap.buildings || [];
     const graphNodes = campusMap.graphNodes || {};
     const graphEdges = campusMap.graphEdges || [];
@@ -191,7 +156,7 @@
       visitorTrail = [],
       targetBuildingId,
       routePoints,
-      workRangeRadius = 125,
+      workRangeRadius = 105,
       workTitle = '',
       showWorkMask = true,
       otherVisitors = null,
@@ -203,68 +168,56 @@
     const H = config.mapHeight || 700;
     const targetBuilding = buildings.find((b) => b.id === targetBuildingId);
 
-    // 1. Base Layer: Admin-uploaded Custom Map Image OR Google-Maps-style vector tiles
+    // 1. Base Layer: Custom uploaded map OR real Web Mercator IIT Bombay tiles (+ offline vector base underneath)
     const customImg = config.customMapImage
       ? getCachedImage(config.customMapImage, options.onAsyncImageReady)
       : null;
 
+    drawVectorOfflineFallback(ctx, config);
     if (customImg) {
-      ctx.fillStyle = '#f8f9fa';
-      ctx.fillRect(0, 0, W, H);
       ctx.drawImage(customImg, 0, 0, W, H);
-
-      // Draw campus geofence outline over custom map
-      const poly = config.boundaryPolygon || [];
-      if (poly.length >= 3) {
-        ctx.save();
-        ctx.beginPath();
-        poly.forEach((pt, idx) => {
-          if (idx === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        });
-        ctx.closePath();
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 6]);
-        ctx.strokeStyle = '#0f766e';
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-    } else {
-      drawGoogleStyleBaseTiles(ctx, config);
+    } else if (!options.skipRemoteTiles) {
+      drawMercatorTiles(ctx, config, options.onAsyncImageReady);
     }
 
-    // 2. Dead-Zone (Low Signal) indicators
+    // 2. Campus Boundary Polygon
+    const poly = config.boundaryPolygon || [];
+    if (poly.length >= 3) {
+      ctx.save();
+      ctx.beginPath();
+      poly.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 5]);
+      ctx.strokeStyle = 'rgba(30, 70, 32, 0.78)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 3. Dead-Zone indicators
     for (const dz of config.deadZones || []) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(dz.x, dz.y, dz.radius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
       ctx.fill();
-      ctx.setLineDash([5, 5]);
-      ctx.strokeStyle = 'rgba(217, 119, 6, 0.65)';
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.75)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 3. Google-Maps-style Campus Roads & Walkways
+    // 4. Campus Road / Walkway Graph (subtle overlay when OSM tiles are present, crisp in editor/offline)
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#dadce0';
-    ctx.lineWidth = 16;
-    for (const [a, b] of graphEdges) {
-      const pa = graphNodes[a];
-      const pb = graphNodes[b];
-      if (!pa || !pb) continue;
-      ctx.beginPath();
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 11;
+    ctx.strokeStyle = options.showNodes ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = options.showNodes ? 7 : 4.5;
     for (const [a, b] of graphEdges) {
       const pa = graphNodes[a];
       const pb = graphNodes[b];
@@ -290,63 +243,50 @@
       }
     }
 
-    // 4. Soft Work-Range Zone Highlight (keeps rest of map crisp & readable like Google Maps)
+    // 5. Work-Range Ring around Target Building
     if (showWorkMask && targetBuilding) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(targetBuilding.x, targetBuilding.y, workRangeRadius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(20, 184, 166, 0.09)';
+      ctx.fillStyle = 'rgba(30, 70, 32, 0.08)';
       ctx.fill();
-      ctx.strokeStyle = '#0d9488';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([7, 5]);
+      ctx.strokeStyle = '#1e4620';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
     }
 
-    // 5. Buildings (Google Maps style crisp architectural blocks)
+    // 6. Building Markers / Labels
     for (const b of buildings) {
       const isTarget = b.id === targetBuildingId;
       const isSelected = b.id === selectedBuildingId;
-      const inRange =
-        !showWorkMask || isPointInWorkRange(b.x, b.y, routePoints, targetBuilding, workRangeRadius);
 
       ctx.save();
       const bx = b.x - b.width / 2;
       const by = b.y - b.height / 2;
 
-      // Subtle 3D footprint shadow
-      ctx.fillStyle = 'rgba(60, 64, 67, 0.16)';
-      drawRoundedRect(ctx, bx + 2.5, by + 3.5, b.width, b.height, 9);
+      ctx.fillStyle = isTarget ? b.color : 'rgba(255, 255, 255, 0.92)';
+      drawRoundedRect(ctx, bx, by, b.width, b.height, 8);
       ctx.fill();
 
-      ctx.fillStyle = isTarget ? b.color : inRange ? '#ffffff' : 'rgba(241, 243, 244, 0.92)';
-      drawRoundedRect(ctx, bx, by, b.width, b.height, 9);
-      ctx.fill();
-
-      ctx.lineWidth = isSelected ? 3.5 : isTarget ? 2.5 : 1.4;
-      ctx.strokeStyle = isSelected ? '#d93025' : isTarget ? '#0b1324' : inRange ? b.color : '#bdc1c6';
+      ctx.lineWidth = isSelected ? 3 : isTarget ? 2.5 : 1.4;
+      ctx.strokeStyle = isSelected ? '#dc2626' : isTarget ? '#0b1324' : b.color || '#1e4620';
       ctx.stroke();
 
-      ctx.fillStyle = isTarget ? '#ffffff' : inRange ? '#202124' : '#5f6368';
-      ctx.font = isTarget ? '700 12.5px Inter, Segoe UI, sans-serif' : '600 11px Inter, Segoe UI, sans-serif';
+      ctx.fillStyle = isTarget ? '#ffffff' : '#1f2937';
+      ctx.font = isTarget ? '700 11.5px Inter, Segoe UI, sans-serif' : '600 10.5px Inter, Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(b.shortLabel, b.x, b.y - (b.hasDeadZone ? 6 : 0));
-
-      if (b.hasDeadZone) {
-        ctx.font = '600 9px Inter, Segoe UI, sans-serif';
-        ctx.fillStyle = isTarget ? '#fde68a' : '#b45309';
-        ctx.fillText('Low Signal Zone', b.x, b.y + 10);
-      }
+      ctx.fillText(b.shortLabel, b.x, b.y);
       ctx.restore();
     }
 
-    // 6. Walked Breadcrumb Tail behind visitor (Google Maps walking breadcrumb dots)
+    // 7. Walked Breadcrumb Tail behind visitor
     if (Array.isArray(visitorTrail) && visitorTrail.length >= 2) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(26, 115, 232, 0.45)';
+      ctx.strokeStyle = 'rgba(26, 115, 232, 0.65)';
       ctx.lineWidth = 4;
       ctx.setLineDash([2, 8]);
       ctx.lineCap = 'round';
@@ -360,15 +300,14 @@
       ctx.restore();
     }
 
-    // 7. Google-Maps-Style Active Route Tail (vivid #1a73e8 with #174ea6 border + white chevrons!)
+    // 8. Accurate Google-Maps-Style Active Route Tail (#1a73e8 + border + directional chevrons)
     if (routePoints && routePoints.length >= 2) {
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Soft outer glow
-      ctx.strokeStyle = 'rgba(26, 115, 232, 0.24)';
-      ctx.lineWidth = 15;
+      ctx.strokeStyle = 'rgba(26, 115, 232, 0.25)';
+      ctx.lineWidth = 14;
       ctx.beginPath();
       routePoints.forEach((p, idx) => {
         if (idx === 0) ctx.moveTo(p.x, p.y);
@@ -376,9 +315,8 @@
       });
       ctx.stroke();
 
-      // Dark blue casing
       ctx.strokeStyle = '#174ea6';
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 9.5;
       ctx.beginPath();
       routePoints.forEach((p, idx) => {
         if (idx === 0) ctx.moveTo(p.x, p.y);
@@ -386,9 +324,8 @@
       });
       ctx.stroke();
 
-      // Vivid Google Maps blue core
       ctx.strokeStyle = '#1a73e8';
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 6.5;
       ctx.beginPath();
       routePoints.forEach((p, idx) => {
         if (idx === 0) ctx.moveTo(p.x, p.y);
@@ -396,73 +333,71 @@
       });
       ctx.stroke();
 
-      // Crisp directional chevrons
-      drawRouteChevrons(ctx, routePoints, 34);
+      drawRouteChevrons(ctx, routePoints, 32);
       ctx.restore();
     }
 
-    // 8. Google-Maps-Style Destination Pin
+    // 9. Destination Pin
     if (targetBuilding) {
       ctx.save();
       const px = targetBuilding.x;
-      const py = targetBuilding.y - targetBuilding.height / 2 - 8;
+      const py = targetBuilding.y - targetBuilding.height / 2 - 6;
       ctx.fillStyle = '#ea4335';
       ctx.beginPath();
-      ctx.arc(px, py - 12, 11.5, 0, Math.PI * 2);
+      ctx.arc(px, py - 11, 10.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(px - 8.5, py - 6);
-      ctx.lineTo(px + 8.5, py - 6);
-      ctx.lineTo(px, py + 8);
+      ctx.moveTo(px - 8, py - 5);
+      ctx.lineTo(px + 8, py - 5);
+      ctx.lineTo(px, py + 7);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#9b1c1c';
       ctx.beginPath();
-      ctx.arc(px, py - 12, 4.5, 0, Math.PI * 2);
+      ctx.arc(px, py - 11, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 9. Admin Radar Active Visitors
+    // 10. Admin Radar Active Visitors
     if (Array.isArray(otherVisitors)) {
       for (const v of otherVisitors) {
-        if (v.status === 'exited' || typeof v.last_map_x !== 'number') continue;
+        if (v.status === 'exited' || v.status === 'expired' || typeof v.last_map_x !== 'number') continue;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(v.last_map_x, v.last_map_y, 8, 0, Math.PI * 2);
-        ctx.fillStyle = v.status === 'offline_zone' ? '#f59e0b' : '#0f766e';
+        ctx.arc(v.last_map_x, v.last_map_y, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = v.status === 'offline_zone' ? '#f59e0b' : '#1e4620';
         ctx.fill();
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
         ctx.font = '700 10.5px Inter, Segoe UI, sans-serif';
-        ctx.fillStyle = '#202124';
+        ctx.fillStyle = '#111827';
         ctx.textAlign = 'center';
-        ctx.fillText(v.name.split(' ')[0], v.last_map_x, v.last_map_y - 13);
+        ctx.fillText(v.name.split(' ')[0], v.last_map_x, v.last_map_y - 12);
         ctx.restore();
       }
     }
 
-    // 10. Live Visitor Blue Dot + Clean Non-Overlapping "YOU" Pill
+    // 11. Live Visitor Blue Dot + Non-Overlapping "YOU" Pill
     if (typeof visitorX === 'number' && typeof visitorY === 'number') {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(visitorX, visitorY, 18, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(26, 115, 232, 0.22)';
+      ctx.arc(visitorX, visitorY, 17, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(26, 115, 232, 0.24)';
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(visitorX, visitorY, 8.5, 0, Math.PI * 2);
+      ctx.arc(visitorX, visitorY, 8, 0, Math.PI * 2);
       ctx.fillStyle = '#1a73e8';
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
 
-      // Offset "YOU" pill cleanly to the right so it never overlaps Main Gate text
-      const pillX = visitorX + 16;
+      const pillX = visitorX + 14;
       const pillY = visitorY - 10;
-      ctx.fillStyle = '#0b1324';
+      ctx.fillStyle = '#1e3a1e';
       drawRoundedRect(ctx, pillX, pillY, 36, 20, 6);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
@@ -473,32 +408,28 @@
       ctx.restore();
     }
 
-    // 11. Top Map Badges
+    // 12. Top Badges
     if (!options.hideOverlayChrome) {
       ctx.save();
-      ctx.font = '600 12px Inter, Segoe UI, sans-serif';
-      const labelText =
-        options.chromeLabel ||
-        (customImg
-          ? `${config.shortName || 'CAMPUS'} • CUSTOM MAP`
-          : `${config.shortName || 'CAMPUS'} • LIVE MAP`);
+      ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
+      const labelText = options.chromeLabel || `${config.shortName || 'IIT Bombay'} • LIVE MAP`;
       const labelW = Math.ceil(ctx.measureText(labelText).width + 22);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
-      drawRoundedRect(ctx, 16, 14, labelW, 30, 8);
+      ctx.fillStyle = 'rgba(30, 58, 30, 0.88)';
+      drawRoundedRect(ctx, 14, 14, labelW, 28, 7);
       ctx.fill();
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(labelText, 27, 29);
+      ctx.fillText(labelText, 25, 28);
 
       if (workTitle) {
-        const badgeText = `${workTitle.slice(0, 38)}${workTitle.length > 38 ? '…' : ''}`;
-        const tw = Math.min(360, ctx.measureText(badgeText).width + 24);
-        ctx.fillStyle = 'rgba(15, 118, 110, 0.92)';
-        drawRoundedRect(ctx, W - tw - 16, 14, tw, 30, 8);
+        const badgeText = `${workTitle.slice(0, 36)}${workTitle.length > 36 ? '…' : ''}`;
+        const tw = Math.min(340, ctx.measureText(badgeText).width + 22);
+        ctx.fillStyle = 'rgba(26, 115, 232, 0.92)';
+        drawRoundedRect(ctx, W - tw - 14, 14, tw, 28, 7);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(badgeText, W - tw - 4, 29);
+        ctx.fillText(badgeText, W - tw - 3, 28);
       }
       ctx.restore();
     }
@@ -511,70 +442,83 @@
     const W = config.mapWidth || 1000;
     const H = config.mapHeight || 700;
 
-    const fullCanvas = document.createElement('canvas');
-    fullCanvas.width = W;
-    fullCanvas.height = H;
-    const fctx = fullCanvas.getContext('2d');
-    drawCampusScene(fctx, { ...state, showWorkMask: true }, { hideOverlayChrome: true });
+    const renderCrop = (skipRemoteTiles) => {
+      const fullCanvas = document.createElement('canvas');
+      fullCanvas.width = W;
+      fullCanvas.height = H;
+      const fctx = fullCanvas.getContext('2d');
+      drawCampusScene(
+        fctx,
+        { ...state, showWorkMask: true },
+        { hideOverlayChrome: true, skipRemoteTiles }
+      );
 
-    const targetBuilding = buildings.find((b) => b.id === state.targetBuildingId);
-    const pad = (state.workRangeRadius || 125) + 30;
-    let minX = state.visitorX;
-    let maxX = state.visitorX;
-    let minY = state.visitorY;
-    let maxY = state.visitorY;
+      const targetBuilding = buildings.find((b) => b.id === state.targetBuildingId);
+      const pad = (state.workRangeRadius || 105) + 45;
+      let minX = state.visitorX;
+      let maxX = state.visitorX;
+      let minY = state.visitorY;
+      let maxY = state.visitorY;
 
-    const pts = [...(state.routePoints || [])];
-    if (targetBuilding) pts.push({ x: targetBuilding.x, y: targetBuilding.y });
-    for (const p of pts) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
+      const pts = [...(state.routePoints || [])];
+      if (targetBuilding) pts.push({ x: targetBuilding.x, y: targetBuilding.y });
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+
+      const sx = Math.max(0, Math.floor(minX - pad));
+      const sy = Math.max(0, Math.floor(minY - pad));
+      const ex = Math.min(W, Math.ceil(maxX + pad));
+      const ey = Math.min(H, Math.ceil(maxY + pad));
+      const sw = Math.max(300, ex - sx);
+      const sh = Math.max(240, ey - sy);
+
+      const outW = 760;
+      const headerH = 72;
+      const footerH = 46;
+      const cropH = Math.round((sh / sw) * outW);
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = headerH + cropH + footerH;
+      const octx = outCanvas.getContext('2d');
+
+      octx.fillStyle = '#1e3a1e';
+      octx.fillRect(0, 0, outW, headerH);
+      octx.fillStyle = '#bbf7d0';
+      octx.font = '700 12.5px Inter, Segoe UI, sans-serif';
+      octx.fillText(`OFFLINE ROUTE & WORK-RANGE MAP • ${config.shortName || 'IIT BOMBAY'}`, 20, 24);
+      octx.fillStyle = '#ffffff';
+      octx.font = '700 16.5px Inter, Segoe UI, sans-serif';
+      octx.fillText(
+        `${state.workTitle || 'Assigned Work'} -> ${targetBuilding ? targetBuilding.shortLabel : ''}`,
+        20,
+        50
+      );
+
+      octx.drawImage(fullCanvas, sx, sy, sw, sh, 0, headerH, outW, cropH);
+
+      octx.fillStyle = '#fef3c7';
+      octx.fillRect(0, headerH + cropH, outW, footerH);
+      octx.fillStyle = '#78350f';
+      octx.font = '600 12.5px Inter, Segoe UI, sans-serif';
+      octx.fillText(
+        `Visitor: ${state.visitorName || 'Guest'}  •  ${state.distanceMeters ?? '--'} m (${state.walkMinutes ?? '--'} min walk)  •  Saved Offline`,
+        20,
+        headerH + cropH + 28
+      );
+
+      return outCanvas.toDataURL('image/png');
+    };
+
+    try {
+      return renderCrop(false);
+    } catch {
+      // Fallback if any cross-origin tile taints canvas
+      return renderCrop(true);
     }
-
-    const sx = Math.max(0, Math.floor(minX - pad));
-    const sy = Math.max(0, Math.floor(minY - pad));
-    const ex = Math.min(W, Math.ceil(maxX + pad));
-    const ey = Math.min(H, Math.ceil(maxY + pad));
-    const sw = Math.max(280, ex - sx);
-    const sh = Math.max(230, ey - sy);
-
-    const outW = 760;
-    const headerH = 74;
-    const footerH = 48;
-    const cropH = Math.round((sh / sw) * outW);
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = outW;
-    outCanvas.height = headerH + cropH + footerH;
-    const octx = outCanvas.getContext('2d');
-
-    octx.fillStyle = '#0b1324';
-    octx.fillRect(0, 0, outW, headerH);
-    octx.fillStyle = '#5eead4';
-    octx.font = '700 13px Inter, Segoe UI, sans-serif';
-    octx.fillText(`OFFLINE ROUTE & WORK-RANGE MAP • ${config.shortName || 'CAMPUS'}`, 20, 25);
-    octx.fillStyle = '#ffffff';
-    octx.font = '700 17px Inter, Segoe UI, sans-serif';
-    octx.fillText(
-      `${state.workTitle || 'Assigned Work'} -> ${targetBuilding ? targetBuilding.shortLabel : ''}`,
-      20,
-      51
-    );
-
-    octx.drawImage(fullCanvas, sx, sy, sw, sh, 0, headerH, outW, cropH);
-
-    octx.fillStyle = '#fef3c7';
-    octx.fillRect(0, headerH + cropH, outW, footerH);
-    octx.fillStyle = '#78350f';
-    octx.font = '600 13px Inter, Segoe UI, sans-serif';
-    octx.fillText(
-      `Visitor: ${state.visitorName || 'Guest'}  •  Est. ${state.distanceMeters ?? '--'} m (${state.walkMinutes ?? '--'} min)  •  Works Offline`,
-      20,
-      headerH + cropH + 29
-    );
-
-    return outCanvas.toDataURL('image/png');
   }
 
   class InteractiveCampusMap {
@@ -657,9 +601,9 @@
         if (p.y < minY) minY = p.y;
         if (p.y > maxY) maxY = p.y;
       }
-      const boxW = Math.max(280, maxX - minX + 240);
-      const boxH = Math.max(210, maxY - minY + 200);
-      const zoom = Math.min(1.85, Math.max(1, Math.min(1000 / boxW, 700 / boxH)));
+      const boxW = Math.max(320, maxX - minX + 260);
+      const boxH = Math.max(240, maxY - minY + 220);
+      const zoom = Math.min(1.65, Math.max(1, Math.min(1000 / boxW, 700 / boxH)));
       const cx = (minX + maxX) / 2;
       const cy = (minY + maxY) / 2;
       this.zoom = zoom;

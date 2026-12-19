@@ -1,10 +1,9 @@
 (function () {
   const mapEngine = window.NAV_MAP_ENGINE;
 
+  const adminCollegeHeading = document.getElementById('admin-college-heading');
   const adminUserSubtitle = document.getElementById('admin-user-subtitle');
-  const instSelect = document.getElementById('admin-inst-select');
   const btnLogout = document.getElementById('btn-logout');
-  const navInstitutionsBtn = document.getElementById('nav-institutions-btn');
 
   const kpiVersion = document.getElementById('kpi-version');
   const kpiMapCounts = document.getElementById('kpi-map-counts');
@@ -16,7 +15,6 @@
 
   const dbSearch = document.getElementById('db-search');
   const dbStatusFilter = document.getElementById('db-status-filter');
-  const btnExportCsv = document.getElementById('btn-export-csv');
   const visitorsTbody = document.getElementById('visitors-tbody');
   const selfieModal = document.getElementById('selfie-modal');
   const selfieModalImg = document.getElementById('selfie-modal-img');
@@ -25,7 +23,6 @@
 
   const qrCreateForm = document.getElementById('qr-create-form');
   const qrLabelInput = document.getElementById('qr-label');
-  const qrModeSelect = document.getElementById('qr-mode');
   const qrNodeSelect = document.getElementById('qr-node');
   const qrSavedList = document.getElementById('qr-saved-list');
   const qrPreviewTitle = document.getElementById('qr-preview-title');
@@ -33,6 +30,20 @@
   const qrUrlSelect = document.getElementById('qr-url-select');
   const btnPrintQr = document.getElementById('btn-print-qr');
 
+  // College Settings Form
+  const settingsForm = document.getElementById('college-settings-form');
+  const setName = document.getElementById('set-name');
+  const setShort = document.getElementById('set-short');
+  const setWelcomeTitle = document.getElementById('set-welcome-title');
+  const setWelcomeSub = document.getElementById('set-welcome-sub');
+  const setContact = document.getElementById('set-contact');
+  const setOfficeStart = document.getElementById('set-office-start');
+  const setOfficeEnd = document.getElementById('set-office-end');
+  const setLat = document.getElementById('set-lat');
+  const setLng = document.getElementById('set-lng');
+  const settingsStatus = document.getElementById('settings-status');
+
+  // Map Editor
   const editorCanvas = document.getElementById('editor-canvas');
   const editorCtx = editorCanvas.getContext('2d');
   const editorVersionStatus = document.getElementById('editor-version-status');
@@ -67,13 +78,9 @@
   const newPassInput = document.getElementById('new-pass');
   const passStatus = document.getElementById('pass-status');
   const auditTbody = document.getElementById('audit-tbody');
-  const createInstForm = document.getElementById('create-inst-form');
-  const instList = document.getElementById('inst-list');
 
   let currentUser = null;
   let csrfToken = '';
-  let institutions = [];
-  let activeInstitutionId = null;
   let mapBundle = null;
   let activeTool = 'select';
   let selectedBuildingId = null;
@@ -89,7 +96,8 @@
 
   function statusLabel(s) {
     if (s === 'active') return 'Inside';
-    if (s === 'offline_zone') return 'Offline Area';
+    if (s === 'offline_zone') return 'Low-Signal';
+    if (s === 'expired') return 'Expired';
     return 'Exited';
   }
 
@@ -122,14 +130,29 @@
 
   btnCloseSelfieModal.addEventListener('click', () => selfieModal.close());
 
+  function populateSettingsForm(cfg) {
+    setName.value = cfg.name || '';
+    setShort.value = cfg.shortName || '';
+    setWelcomeTitle.value = cfg.welcomeTitle || 'Welcome to Our College';
+    setWelcomeSub.value = cfg.welcomeSubtitle || '';
+    setContact.value = cfg.contactInfo || '';
+    setOfficeStart.value = cfg.officeStart || '09:00';
+    setOfficeEnd.value = cfg.officeEnd || '18:00';
+    setLat.value = cfg.originLat ?? 19.1315;
+    setLng.value = cfg.originLng ?? 72.9146;
+  }
+
   async function loadMapBundle() {
-    const res = await fetch(`/api/admin/map?institutionId=${encodeURIComponent(activeInstitutionId)}`);
+    const res = await fetch('/api/admin/map');
     if (!res.ok) return;
     mapBundle = await res.json();
 
+    adminCollegeHeading.textContent = `${mapBundle.institution.name} — Admin`;
     kpiVersion.textContent = `v${mapBundle.institution.publishedVersion}`;
     kpiMapCounts.textContent = `${mapBundle.publishedMap.buildings.length} / ${mapBundle.publishedMap.graphEdges.length}`;
     editorVersionStatus.textContent = `${mapBundle.institution.name} • Live v${mapBundle.institution.publishedVersion}`;
+
+    populateSettingsForm(mapBundle.publishedMap.config);
 
     qrNodeSelect.innerHTML = '';
     for (const nodeId of Object.keys(mapBundle.publishedMap.graphNodes || {})) {
@@ -178,6 +201,35 @@
       .join('');
   }
 
+  // ---------- COLLEGE SETTINGS & OFFICE HOURS ----------
+
+  settingsForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    settingsStatus.textContent = '';
+    const res = await fetch('/api/admin/settings', {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        name: setName.value.trim(),
+        shortName: setShort.value.trim(),
+        welcomeTitle: setWelcomeTitle.value.trim(),
+        welcomeSubtitle: setWelcomeSub.value.trim(),
+        contactInfo: setContact.value.trim(),
+        officeStart: setOfficeStart.value.trim(),
+        officeEnd: setOfficeEnd.value.trim(),
+        originLat: Number(setLat.value),
+        originLng: Number(setLng.value),
+      }),
+    });
+    if (!res.ok) {
+      settingsStatus.textContent = 'Could not save settings.';
+      return;
+    }
+    await loadMapBundle();
+    settingsStatus.textContent = 'Settings & office hours saved live!';
+    loadAuditLogs();
+  });
+
   // ---------- TXT SECTIONS & FACULTY IMPORT ----------
 
   txtFileInput.addEventListener('change', async (e) => {
@@ -196,11 +248,7 @@
     const res = await fetch('/api/admin/import-txt', {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({
-        institutionId: activeInstitutionId,
-        textContent,
-        publishNow: txtPublishNow.checked,
-      }),
+      body: JSON.stringify({ textContent, publishNow: txtPublishNow.checked }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -216,7 +264,7 @@
 
   document.querySelectorAll('.tool-chip[data-tool]').forEach((chip) => {
     chip.addEventListener('click', () => {
-      document.querySelectorAll('.tool-chip').forEach((c) => c.classList.remove('active'));
+      document.querySelectorAll('.tool-chip[data-tool]').forEach((c) => c.classList.remove('active'));
       chip.classList.add('active');
       activeTool = chip.dataset.tool;
       edgeStartNode = null;
@@ -242,7 +290,6 @@
     );
   }
 
-  // Upload custom campus blueprint/satellite image & downscale cleanly so it saves fast and works offline
   edCustomMapFile.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file || !mapBundle) return;
@@ -258,7 +305,7 @@
         ctx.fillRect(0, 0, 1000, 700);
         ctx.drawImage(img, 0, 0, 1000, 700);
         mapBundle.draftMap.config.customMapImage = c.toDataURL('image/jpeg', 0.82);
-        editorToolHint.textContent = 'Custom campus map loaded! Click "Save Draft" or "Publish Map Live".';
+        editorToolHint.textContent = 'Custom map loaded! Click "Save Draft" or "Publish Map Live".';
         renderEditorCanvas();
       };
       img.src = reader.result;
@@ -269,7 +316,7 @@
   btnClearCustomMap.addEventListener('click', () => {
     if (!mapBundle) return;
     delete mapBundle.draftMap.config.customMapImage;
-    editorToolHint.textContent = 'Reverted to default Google-Maps-style campus tiles.';
+    editorToolHint.textContent = 'Reverted to IIT Bombay map tiles.';
     renderEditorCanvas();
   });
 
@@ -312,9 +359,9 @@
         category: edBldgCat.value.trim() || 'Academic',
         x,
         y,
-        width: 130,
-        height: 70,
-        color: '#2563eb',
+        width: 112,
+        height: 44,
+        color: '#1e4620',
         description: `${name}`,
         floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Reception'] }],
       });
@@ -384,7 +431,7 @@
     const res = await fetch('/api/admin/map/draft', {
       method: 'PUT',
       headers: authHeaders(),
-      body: JSON.stringify({ institutionId: activeInstitutionId, map: mapBundle.draftMap }),
+      body: JSON.stringify({ map: mapBundle.draftMap }),
     });
     if (res.ok) {
       mapBundle = await res.json();
@@ -398,7 +445,7 @@
     const res = await fetch('/api/admin/map/publish', {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({ institutionId: activeInstitutionId, map: mapBundle.draftMap }),
+      body: JSON.stringify({ map: mapBundle.draftMap }),
     });
     if (res.ok) {
       await loadMapBundle();
@@ -417,12 +464,12 @@
       category: 'Section',
       room: newWorkRoom.value.trim(),
       keywords: newWorkTitle.value.trim().toLowerCase(),
-      workRangeRadius: 125,
+      workRangeRadius: 105,
     });
     const res = await fetch('/api/admin/map/draft', {
       method: 'PUT',
       headers: authHeaders(),
-      body: JSON.stringify({ institutionId: activeInstitutionId, map: mapBundle.draftMap }),
+      body: JSON.stringify({ map: mapBundle.draftMap }),
     });
     if (res.ok) {
       newWorkTitle.value = '';
@@ -434,13 +481,12 @@
 
   // ---------- QR POSTERS ----------
 
-  async function renderQrPreview(label, mode, node, customUrl) {
-    const slug = mapBundle ? mapBundle.institution.slug : 'horizon';
-    const qs = new URLSearchParams({ college: slug, mode: mode || 'visitor', node: node || 'main_gate' });
+  async function renderQrPreview(label, node, customUrl) {
+    const qs = new URLSearchParams({ node: node || 'main_gate' });
     if (customUrl) qs.set('url', customUrl);
     const res = await fetch(`/api/qr?${qs.toString()}`);
     const data = await res.json();
-    qrPreviewTitle.textContent = label || 'Campus Gate QR';
+    qrPreviewTitle.textContent = label || 'Main Gate Visitor QR';
     qrFrame.innerHTML = data.svg || '';
 
     qrUrlSelect.innerHTML = '';
@@ -451,23 +497,17 @@
       if (u === data.targetUrl) opt.selected = true;
       qrUrlSelect.appendChild(opt);
     }
-    qrUrlSelect.dataset.mode = mode || 'visitor';
     qrUrlSelect.dataset.node = node || 'main_gate';
-    qrUrlSelect.dataset.label = label || 'Campus Gate QR';
+    qrUrlSelect.dataset.label = label || 'Main Gate Visitor QR';
   }
 
   qrUrlSelect.addEventListener('change', () => {
-    renderQrPreview(
-      qrUrlSelect.dataset.label,
-      qrUrlSelect.dataset.mode,
-      qrUrlSelect.dataset.node,
-      qrUrlSelect.value
-    );
+    renderQrPreview(qrUrlSelect.dataset.label, qrUrlSelect.dataset.node, qrUrlSelect.value);
   });
   btnPrintQr.addEventListener('click', () => window.print());
 
   async function loadQrCodes() {
-    const res = await fetch(`/api/admin/qr-codes?institutionId=${encodeURIComponent(activeInstitutionId)}`);
+    const res = await fetch('/api/admin/qr-codes');
     if (!res.ok) return;
     const data = await res.json();
     qrSavedList.innerHTML = '';
@@ -481,17 +521,15 @@
       row.innerHTML = `
         <div>
           <strong>${escapeHtml(q.label)}</strong>
-          <div class="hint">${escapeHtml(q.target_mode)} • Start: ${escapeHtml(q.target_node)}</div>
+          <div class="hint">Start: ${escapeHtml(q.target_node)}</div>
         </div>
         <button type="button" class="btn btn-sm btn-outline">Show QR</button>
       `;
-      row.querySelector('button').addEventListener('click', () => {
-        renderQrPreview(q.label, q.target_mode, q.target_node);
-      });
+      row.querySelector('button').addEventListener('click', () => renderQrPreview(q.label, q.target_node));
       qrSavedList.appendChild(row);
     }
     if (data.qrCodes && data.qrCodes[0]) {
-      renderQrPreview(data.qrCodes[0].label, data.qrCodes[0].target_mode, data.qrCodes[0].target_node);
+      renderQrPreview(data.qrCodes[0].label, data.qrCodes[0].target_node);
     }
   }
 
@@ -501,9 +539,7 @@
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify({
-        institutionId: activeInstitutionId,
         label: qrLabelInput.value.trim(),
-        targetMode: qrModeSelect.value,
         targetNode: qrNodeSelect.value,
       }),
     });
@@ -516,12 +552,9 @@
   // ---------- VISITORS & PHOTOS ----------
 
   async function refreshVisitors() {
-    if (!activeInstitutionId) return;
-    const params = new URLSearchParams({ institutionId: activeInstitutionId });
+    const params = new URLSearchParams();
     if (dbStatusFilter.value !== 'all') params.set('status', dbStatusFilter.value);
     if (dbSearch.value.trim()) params.set('search', dbSearch.value.trim());
-
-    btnExportCsv.href = `/api/admin/visitors/export/csv?institutionId=${encodeURIComponent(activeInstitutionId)}`;
 
     const res = await fetch(`/api/admin/visitors?${params.toString()}`, { cache: 'no-store' });
     if (res.status === 401) {
@@ -542,7 +575,7 @@
           showWorkMask: false,
           otherVisitors: data.visitors,
         },
-        { chromeLabel: `${mapBundle.institution.shortName} • LIVE VISITORS` }
+        { chromeLabel: `${mapBundle.institution.shortName} • LIVE VISITORS`, onAsyncImageReady: () => radarCtx && refreshVisitors }
       );
     }
 
@@ -560,7 +593,7 @@
           )
           .join('');
         const selfieHtml = v.selfie_data
-          ? `<img src="${v.selfie_data}" class="selfie-thumb" data-vid="${escapeHtml(v.id)}" alt="Gate selfie of ${escapeHtml(v.name)}">`
+          ? `<img src="${v.selfie_data}" class="selfie-thumb" data-vid="${escapeHtml(v.id)}" alt="Live selfie of ${escapeHtml(v.name)}">`
           : `<span class="hint">None</span>`;
         const exitHtml = v.exit_time_local
           ? escapeHtml(v.exit_time_local)
@@ -619,7 +652,7 @@
   });
 
   async function loadAuditLogs() {
-    const res = await fetch(`/api/admin/audit-logs?institutionId=${encodeURIComponent(activeInstitutionId)}`);
+    const res = await fetch('/api/admin/audit-logs');
     if (!res.ok) return;
     const data = await res.json();
     auditTbody.innerHTML = (data.logs || [])
@@ -636,49 +669,6 @@
       .join('');
   }
 
-  function renderInstitutionsList() {
-    instList.innerHTML = institutions
-      .map(
-        (i) => `
-        <div class="floor-card">
-          <h3>${escapeHtml(i.name)} (${escapeHtml(i.slug)})</h3>
-          <div class="hint">ID: ${escapeHtml(i.id)} • Map v${i.published_version}</div>
-        </div>
-      `
-      )
-      .join('');
-  }
-
-  createInstForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const res = await fetch('/api/admin/institutions', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({
-        name: document.getElementById('inst-name').value.trim(),
-        shortName: document.getElementById('inst-name').value.trim().split(' ').slice(0, 2).join(' '),
-        slug: document.getElementById('inst-slug').value.trim(),
-        adminEmail: document.getElementById('inst-admin-email').value.trim(),
-        adminPass: document.getElementById('inst-admin-pass').value,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || 'Could not create college.');
-      return;
-    }
-    createInstForm.reset();
-    await boot();
-  });
-
-  instSelect.addEventListener('change', async () => {
-    activeInstitutionId = instSelect.value;
-    await loadMapBundle();
-    await refreshVisitors();
-    await loadQrCodes();
-    await loadAuditLogs();
-  });
-
   async function boot() {
     const meRes = await fetch('/api/admin/me');
     if (meRes.status === 401) {
@@ -688,23 +678,8 @@
     const meData = await meRes.json();
     currentUser = meData.user;
     csrfToken = meData.csrfToken || '';
-    institutions = meData.institutions || [];
+    adminUserSubtitle.textContent = `${currentUser.name} (${currentUser.email})`;
 
-    adminUserSubtitle.textContent = `${currentUser.name} (${currentUser.role === 'platform_admin' ? 'Platform Admin' : 'College Admin'})`;
-    navInstitutionsBtn.hidden = currentUser.role !== 'platform_admin';
-
-    instSelect.innerHTML = '';
-    for (const inst of institutions) {
-      const opt = document.createElement('option');
-      opt.value = inst.id;
-      opt.textContent = inst.name;
-      instSelect.appendChild(opt);
-    }
-    instSelect.disabled = institutions.length <= 1;
-    activeInstitutionId = activeInstitutionId || (institutions[0] && institutions[0].id);
-    instSelect.value = activeInstitutionId;
-
-    renderInstitutionsList();
     await loadMapBundle();
     await refreshVisitors();
     await loadQrCodes();

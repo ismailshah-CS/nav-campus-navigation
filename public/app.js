@@ -2,14 +2,19 @@
   const campus = window.NAV_CAMPUS;
   const mapEngine = window.NAV_MAP_ENGINE;
 
-  const STORAGE_SESSION_KEY = 'nav_visitor_session_v3';
-  const STORAGE_SNIPPET_KEY = 'nav_offline_snippet_v3';
-  const STORAGE_QUEUE_KEY = 'nav_offline_sync_queue_v3';
+  const STORAGE_SESSION_KEY = 'nav_visitor_session_v4';
+  const STORAGE_SNIPPET_KEY = 'nav_offline_snippet_v4';
+  const STORAGE_QUEUE_KEY = 'nav_offline_sync_queue_v4';
+  const STORAGE_CAMPUS_CACHE_KEY = 'nav_campus_map_cache_v4';
 
-  const collegeSelect = document.getElementById('college-select');
-  const brandCollegeName = document.getElementById('brand-college-name');
-  const heroCollegeDesc = document.getElementById('hero-college-desc');
+  const brandCollegeTitle = document.getElementById('brand-college-title');
+  const brandOfficeHours = document.getElementById('brand-office-hours');
   const networkPill = document.getElementById('network-pill');
+  const checkinHeading = document.getElementById('checkin-heading');
+  const heroCollegeDesc = document.getElementById('hero-college-desc');
+  const footerContactText = document.getElementById('footer-contact-text');
+  const officeHoursBanner = document.getElementById('office-hours-banner');
+  const officeHoursMsg = document.getElementById('office-hours-msg');
 
   const viewCheckin = document.getElementById('view-checkin');
   const viewMap = document.getElementById('view-map');
@@ -19,7 +24,6 @@
   const gpsStatusTitle = document.getElementById('gps-status-title');
   const gpsStatusMeta = document.getElementById('gps-status-meta');
   const btnRequestGps = document.getElementById('btn-request-gps');
-  const btnGateSim = document.getElementById('btn-gate-sim');
 
   const selfieBox = document.getElementById('selfie-box');
   const selfieVideo = document.getElementById('selfie-video');
@@ -29,7 +33,6 @@
   const btnStartCamera = document.getElementById('btn-start-camera');
   const btnCaptureSelfie = document.getElementById('btn-capture-selfie');
   const btnRetakeSelfie = document.getElementById('btn-retake-selfie');
-  const btnDemoSelfie = document.getElementById('btn-demo-selfie');
   const selfieDataInput = document.getElementById('selfie-data-input');
   const selfieErrorEl = document.getElementById('selfie-error');
 
@@ -50,6 +53,8 @@
   const passVisitorMeta = document.getElementById('pass-visitor-meta');
   const campusRangeBadge = document.getElementById('campus-range-badge');
   const geofenceLockPanel = document.getElementById('geofence-lock-panel');
+  const lockTitle = document.getElementById('lock-title');
+  const lockDesc = document.getElementById('lock-desc');
   const exitTimeSummary = document.getElementById('exit-time-summary');
   const btnNewCheckin = document.getElementById('btn-new-checkin');
   const activeMapContainer = document.getElementById('active-map-container');
@@ -68,11 +73,6 @@
   const indoorFloorsWrap = document.getElementById('indoor-floors-wrap');
   const btnWorkCompleted = document.getElementById('btn-work-completed');
   const btnReturnGate = document.getElementById('btn-return-gate');
-
-  const simWalkStepBtn = document.getElementById('sim-walk-step');
-  const simArriveBtn = document.getElementById('sim-arrive');
-  const simDeadZoneBtn = document.getElementById('sim-dead-zone');
-  const simExitCampusBtn = document.getElementById('sim-exit-campus');
 
   const backingProfileSummary = document.getElementById('backing-profile-summary');
   const backingForm = document.getElementById('backing-form');
@@ -96,9 +96,8 @@
 
   let activeCampusMap = null;
   let shutterTargetMode = 'checkin';
-  let currentCoords = { mapX: 500, mapY: 615, lat: 12.9716, lng: 77.5946, source: 'gate-default', verified: false };
-  let session = null; // { institution, campusMap, visitor, visitorToken, work, route }
-  let simulatedDeadZone = false;
+  let currentCoords = { mapX: null, mapY: null, lat: null, lng: null, source: 'gps', verified: false };
+  let session = null;
   let browserOffline = !navigator.onLine;
   let geoWatchId = null;
   let interactiveMap = null;
@@ -157,6 +156,25 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function applyCollegeBranding(data) {
+    const cfg = data.config || {};
+    brandCollegeTitle.textContent = cfg.name || 'Campus Guide';
+    brandOfficeHours.textContent = `Office Hours: ${cfg.officeStart || '09:00'} – ${cfg.officeEnd || '18:00'}`;
+    checkinHeading.textContent = cfg.welcomeTitle || 'Welcome to Our College';
+    heroCollegeDesc.textContent =
+      cfg.welcomeSubtitle ||
+      'Namaste! Please allow your location and camera to take a quick selfie and get accurate campus directions.';
+    footerContactText.textContent = cfg.contactInfo || 'Main Gate Security & Visitor Help Desk';
+
+    const oh = campus.isWithinOfficeHours(cfg);
+    if (!oh.within) {
+      officeHoursBanner.hidden = false;
+      officeHoursMsg.textContent = `Current time (${oh.currentTime}) is outside office hours (${oh.officeStart} – ${oh.officeEnd}). Previous visitor passes expire after office hours — please re-fill the check-in form.`;
+    } else {
+      officeHoursBanner.hidden = true;
+    }
+  }
+
   function populateFacultyDropdowns(filterHint) {
     const list = (activeCampusMap && activeCampusMap.facultyList) || [];
     const hintLower = (filterHint || '').toLowerCase();
@@ -173,7 +191,6 @@
       if (prev && [...selectEl.options].some((o) => o.value === prev)) {
         selectEl.value = prev;
       } else if (hintLower) {
-        // Auto-suggest matching stream faculty when user selects Commerce or Science
         const matched = list.find(
           (f) =>
             (hintLower.includes('commerce') && f.stream.toLowerCase().includes('commerce')) ||
@@ -184,7 +201,7 @@
     }
   }
 
-  // ---------- LIVE GEO-TAGGED SELFIE ----------
+  // ---------- MANDATORY LIVE CAMERA SELFIE ----------
 
   function stopCamera() {
     if (cameraStream) {
@@ -195,60 +212,9 @@
     selfieVideo.hidden = true;
   }
 
-  function stampGeoTaggedSelfie(drawSourceFn) {
-    const W = 480;
-    const H = 360;
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const ctx = c.getContext('2d');
-    drawSourceFn(ctx, W, H);
-
-    if (!currentCoords.verified && activeCampusMap) {
-      const gate = (activeCampusMap.graphNodes && activeCampusMap.graphNodes.main_gate) || { x: 500, y: 615 };
-      const gps = campus.mapToGps(gate.x, gate.y, activeCampusMap.config);
-      applyCoordinates(gps.lat, gps.lng, gate.x, gate.y, 'gate-selfie');
-    }
-
-    const now = new Date();
-    const localTime = now.toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    });
-
-    ctx.fillStyle = 'rgba(11, 19, 36, 0.84)';
-    ctx.fillRect(0, H - 58, W, 58);
-    ctx.fillStyle = '#5eead4';
-    ctx.font = '700 12px Inter, Segoe UI, sans-serif';
-    ctx.fillText(`GATE SELFIE • ${(activeCampusMap?.institution?.shortName || 'CAMPUS').toUpperCase()}`, 12, H - 36);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
-    ctx.fillText(`GPS: ${Number(currentCoords.lat).toFixed(5)}, ${Number(currentCoords.lng).toFixed(5)}  •  ${localTime}`, 12, H - 14);
-
-    const dataUrl = c.toDataURL('image/jpeg', 0.85);
-    selfieDataInput.value = dataUrl;
-    selfieMeta = { lat: currentCoords.lat, lng: currentCoords.lng, capturedAt: now.toISOString(), localTime };
-
-    selfiePreviewImg.src = dataUrl;
-    selfiePreviewImg.hidden = false;
-    selfiePlaceholder.hidden = true;
-    btnCaptureSelfie.hidden = true;
-    btnStartCamera.hidden = true;
-    btnRetakeSelfie.hidden = false;
-    selfieBox.classList.add('captured');
-    selfieErrorEl.classList.remove('visible');
-    selfieGeoMeta.textContent = `Photo ready! Location & time stamped (${localTime}).`;
-    stopCamera();
-  }
-
-  btnStartCamera.addEventListener('click', async () => {
+  async function startCameraStream() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      selfieGeoMeta.textContent = 'Camera not available here — please tap "Sample Selfie (No Cam)".';
+      selfieGeoMeta.textContent = 'Camera is not supported on this browser. Please use a mobile/laptop browser with camera.';
       return;
     }
     try {
@@ -263,37 +229,67 @@
       btnCaptureSelfie.hidden = false;
       btnStartCamera.hidden = true;
       btnRetakeSelfie.hidden = true;
-      selfieGeoMeta.textContent = 'Look at the camera and tap "Click Selfie".';
+      selfieGeoMeta.textContent = 'Camera ready — look at the camera and tap "Click Selfie".';
     } catch {
-      selfieGeoMeta.textContent = 'Camera could not open. You can tap "Sample Selfie (No Cam)" instead.';
+      selfieGeoMeta.textContent = 'Camera access was blocked. Please allow camera permission and tap "Allow Camera".';
     }
-  });
+  }
+
+  btnStartCamera.addEventListener('click', startCameraStream);
 
   btnCaptureSelfie.addEventListener('click', () => {
     if (!selfieVideo.videoWidth) return;
-    stampGeoTaggedSelfie((ctx, W, H) => { ctx.drawImage(selfieVideo, 0, 0, W, H); });
-  });
+    const W = 480;
+    const H = 360;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(selfieVideo, 0, 0, W, H);
 
-  btnDemoSelfie.addEventListener('click', () => {
-    stampGeoTaggedSelfie((ctx, W, H) => {
-      const grad = ctx.createLinearGradient(0, 0, W, H);
-      grad.addColorStop(0, '#0f3b4a');
-      grad.addColorStop(1, '#1e293b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#5eead4';
-      ctx.beginPath();
-      ctx.arc(W / 2, 128, 50, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(W / 2, 265, 92, Math.PI, 0);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.font = '700 14px Inter, Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('VISITOR PHOTO VERIFIED', W / 2, 38);
-      ctx.textAlign = 'left';
+    const now = new Date();
+    const localTime = now.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
     });
+
+    const latLabel = currentCoords.verified ? Number(currentCoords.lat).toFixed(5) : 'GPS pending';
+    const lngLabel = currentCoords.verified ? Number(currentCoords.lng).toFixed(5) : '';
+
+    ctx.fillStyle = 'rgba(20, 40, 20, 0.86)';
+    ctx.fillRect(0, H - 58, W, 58);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.font = '700 12px Inter, Segoe UI, sans-serif';
+    ctx.fillText(`LIVE GATE SELFIE • ${(activeCampusMap?.config?.shortName || 'CAMPUS').toUpperCase()}`, 12, H - 36);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
+    ctx.fillText(`GPS: ${latLabel}${lngLabel ? ', ' + lngLabel : ''}  •  ${localTime}`, 12, H - 14);
+
+    const dataUrl = c.toDataURL('image/jpeg', 0.85);
+    selfieDataInput.value = dataUrl;
+    selfieMeta = {
+      lat: currentCoords.lat,
+      lng: currentCoords.lng,
+      capturedAt: now.toISOString(),
+      localTime,
+    };
+
+    selfiePreviewImg.src = dataUrl;
+    selfiePreviewImg.hidden = false;
+    selfiePlaceholder.hidden = true;
+    btnCaptureSelfie.hidden = true;
+    btnStartCamera.hidden = true;
+    btnRetakeSelfie.hidden = false;
+    selfieBox.classList.add('captured');
+    selfieErrorEl.classList.remove('visible');
+    selfieGeoMeta.textContent = `Live selfie captured (${localTime}).`;
+    stopCamera();
   });
 
   btnRetakeSelfie.addEventListener('click', () => {
@@ -302,9 +298,8 @@
     selfieBox.classList.remove('captured');
     selfiePreviewImg.hidden = true;
     selfiePlaceholder.hidden = false;
-    btnStartCamera.hidden = false;
     btnRetakeSelfie.hidden = true;
-    selfieGeoMeta.textContent = 'Location & time are added automatically to your photo.';
+    startCameraStream();
   });
 
   // ---------- OFFLINE SYNC & DEAD ZONE ----------
@@ -339,15 +334,16 @@
   }
 
   function isOfflineActive() {
-    const dz = activeCampusMap ? campus.getDeadZoneAt(currentCoords.mapX, currentCoords.mapY, activeCampusMap.config) : null;
-    return browserOffline || simulatedDeadZone || Boolean(dz);
+    const dz =
+      activeCampusMap && typeof currentCoords.mapX === 'number'
+        ? campus.getDeadZoneAt(currentCoords.mapX, currentCoords.mapY, activeCampusMap.config)
+        : null;
+    return browserOffline || Boolean(dz);
   }
 
   function updateNetworkAndOfflineUI() {
-    const dz = activeCampusMap ? campus.getDeadZoneAt(currentCoords.mapX, currentCoords.mapY, activeCampusMap.config) : null;
     const offlineNow = isOfflineActive();
-
-    if (browserOffline || simulatedDeadZone || dz) {
+    if (offlineNow) {
       networkPill.textContent = 'Offline Map';
       networkPill.className = 'pill pill-offline';
     } else {
@@ -355,7 +351,9 @@
       networkPill.className = 'pill pill-online';
     }
 
-    if (!session || !session.visitor || session.visitor.status === 'exited') return;
+    if (!session || !session.visitor || session.visitor.status === 'exited' || session.visitor.status === 'expired') {
+      return;
+    }
 
     if (offlineNow) {
       const savedSnippet = localStorage.getItem(STORAGE_SNIPPET_KEY);
@@ -363,7 +361,7 @@
         offlineSnippetImg.src = savedSnippet;
         btnDownloadSnippetOffline.href = savedSnippet;
       }
-      // Keep the live Google-Maps-style route tail & cached map visible even during low/no internet!
+      // Keep live map + accurate route tail visible offline too!
       liveMapShell.hidden = false;
       offlineSnippetPanel.hidden = false;
       if (interactiveMap) interactiveMap.render();
@@ -378,6 +376,7 @@
   window.addEventListener('online', () => { browserOffline = false; flushSyncQueue(); updateNetworkAndOfflineUI(); });
 
   setInterval(async () => {
+    checkAndEnforceOfficeHoursExpiry();
     if (!navigator.onLine) {
       browserOffline = true;
       updateNetworkAndOfflineUI();
@@ -400,9 +399,36 @@
         updateNetworkAndOfflineUI();
       }
     }
-  }, 6000);
+  }, 15000);
 
-  // ---------- LIVE LOCATION ----------
+  // ---------- OFFICE-HOURS TIME LIMITATION ----------
+
+  function checkAndEnforceOfficeHoursExpiry() {
+    if (!session || !session.visitor || !activeCampusMap) return false;
+    const expired = campus.isSessionExpiredByOfficeHours(session.visitor.entry_time, activeCampusMap.config);
+    if (expired) {
+      lockForOfficeHoursExpired();
+      return true;
+    }
+    return false;
+  }
+
+  function lockForOfficeHoursExpired() {
+    localStorage.removeItem(STORAGE_SESSION_KEY);
+    localStorage.removeItem(STORAGE_SNIPPET_KEY);
+    if (session && session.visitor) session.visitor.status = 'expired';
+    showView('map');
+    geofenceLockPanel.hidden = false;
+    activeMapContainer.hidden = true;
+    campusRangeBadge.textContent = 'Office Hours Ended';
+    campusRangeBadge.className = 'pill pill-danger';
+    lockTitle.textContent = 'Office Hours Have Ended';
+    lockDesc.textContent =
+      'Campus office hours are over, so your visitor pass has expired. Please re-fill the check-in form on your next visit.';
+    exitTimeSummary.textContent = `Office Hours: ${activeCampusMap?.config?.officeStart || '09:00'} – ${activeCampusMap?.config?.officeEnd || '18:00'}`;
+  }
+
+  // ---------- MANDATORY LIVE GPS ----------
 
   function setGpsBanner(kind, title, meta) {
     gpsBox.className = `gps-box ${kind}`;
@@ -410,20 +436,29 @@
     gpsStatusMeta.textContent = meta;
   }
 
-  function applyCoordinates(lat, lng, mapX, mapY, source) {
-    currentCoords = { lat, lng, mapX, mapY, source, verified: true };
+  function applyGpsPosition(latitude, longitude) {
     const cfg = activeCampusMap ? activeCampusMap.config : campus.DEFAULT_CONFIG;
-    const inside = campus.isInsideCampus(mapX, mapY, cfg);
+    const pt = campus.gpsToMap(latitude, longitude, cfg);
+    currentCoords = { lat: latitude, lng: longitude, mapX: pt.x, mapY: pt.y, source: 'gps', verified: true };
+    const inside = campus.isInsideCampus(pt.x, pt.y, cfg);
 
     if (inside) {
       const last = visitorTrail[visitorTrail.length - 1];
-      if (!last || Math.hypot(mapX - last.x, mapY - last.y) >= 8) {
-        visitorTrail.push({ x: mapX, y: mapY });
-        if (visitorTrail.length > 80) visitorTrail.shift();
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
+        visitorTrail.push({ x: pt.x, y: pt.y });
+        if (visitorTrail.length > 100) visitorTrail.shift();
       }
-      setGpsBanner('gps-ok', 'Location Ready — Inside Campus', `You are inside ${cfg.shortName || 'campus'}.`);
+      setGpsBanner(
+        'gps-ok',
+        'Live Location Verified',
+        `Inside ${cfg.shortName || 'Campus'} (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`
+      );
     } else {
-      setGpsBanner('gps-out', 'Outside Campus Area', 'If you are testing from home, tap "I\'m at the Gate".');
+      setGpsBanner(
+        'gps-out',
+        'Outside Campus Boundary',
+        `GPS (${latitude.toFixed(5)}, ${longitude.toFixed(5)}) is outside the ${cfg.shortName || 'campus'} area.`
+      );
     }
 
     if (session && session.visitor) handleVisitorPositionUpdate(inside);
@@ -431,51 +466,33 @@
 
   function requestLiveGps() {
     if (!('geolocation' in navigator)) {
-      setGpsBanner('gps-warn', 'Location Not Available', 'Tap "I\'m at the Gate" to continue.');
+      setGpsBanner('gps-out', 'GPS Not Supported', 'Your device browser must support live GPS location.');
       return;
     }
-    setGpsBanner('gps-warn', 'Checking your location…', 'Please tap Allow if your browser asks.');
+    setGpsBanner('gps-warn', 'Requesting Location Permission…', 'Please tap "Allow" in the browser location popup.');
 
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const cfg = activeCampusMap ? activeCampusMap.config : campus.DEFAULT_CONFIG;
-        const { latitude, longitude } = pos.coords;
-        const pt = campus.gpsToMap(latitude, longitude, cfg);
-        if (!campus.isInsideCampus(pt.x, pt.y, cfg)) {
-          currentCoords = { lat: latitude, lng: longitude, mapX: pt.x, mapY: pt.y, source: 'gps', verified: true };
-          setGpsBanner('gps-out', 'You Are Outside Campus', 'Testing from away? Tap "I\'m at the Gate" to start.');
-          if (session && session.visitor) handleVisitorPositionUpdate(false);
-        } else {
-          applyCoordinates(latitude, longitude, pt.x, pt.y, 'gps');
-        }
+      (pos) => applyGpsPosition(pos.coords.latitude, pos.coords.longitude),
+      (err) => {
+        setGpsBanner(
+          'gps-warn',
+          'Location Access Required',
+          `Please enable GPS (${err.message}) and tap "Allow Location".`
+        );
       },
-      () => {
-        setGpsBanner('gps-warn', 'Location Permission Needed', 'Allow location or tap "I\'m at the Gate".');
-      },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 5000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 4000 }
     );
 
     if (geoWatchId === null) {
       geoWatchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          if (currentCoords.source === 'gps' && activeCampusMap) {
-            const pt = campus.gpsToMap(pos.coords.latitude, pos.coords.longitude, activeCampusMap.config);
-            applyCoordinates(pos.coords.latitude, pos.coords.longitude, pt.x, pt.y, 'gps');
-          }
-        },
+        (pos) => applyGpsPosition(pos.coords.latitude, pos.coords.longitude),
         () => {},
-        { enableHighAccuracy: true, maximumAge: 4000 }
+        { enableHighAccuracy: true, maximumAge: 3000 }
       );
     }
   }
 
   btnRequestGps.addEventListener('click', requestLiveGps);
-  btnGateSim.addEventListener('click', () => {
-    const cfg = activeCampusMap ? activeCampusMap.config : campus.DEFAULT_CONFIG;
-    const gate = (activeCampusMap && activeCampusMap.graphNodes && activeCampusMap.graphNodes.main_gate) || { x: 500, y: 615 };
-    const gps = campus.mapToGps(gate.x, gate.y, cfg);
-    applyCoordinates(gps.lat, gps.lng, gate.x, gate.y, 'simulator');
-  });
 
   // ---------- WORK SHUTTER ----------
 
@@ -494,7 +511,7 @@
       customBtn.innerHTML = `
         <div>
           <div class="shutter-item-title">Use: "${escapeHtml(customText)}"</div>
-          <div class="shutter-item-meta">${escapeHtml(bldg ? bldg.name : 'Admin Block')}</div>
+          <div class="shutter-item-meta">${escapeHtml(bldg ? bldg.name : 'Main Building')}</div>
         </div>
         <span class="shutter-cat">Custom</span>
       `;
@@ -502,7 +519,7 @@
         selectWorkFromShutter({
           workId: '',
           workTitle: customText,
-          buildingName: bldg ? bldg.shortLabel : 'Admin Block',
+          buildingName: bldg ? bldg.shortLabel : 'Main Building',
         });
       });
       shutterOptionsList.appendChild(customBtn);
@@ -594,15 +611,19 @@
     }
   });
 
-  // ---------- CHECK-IN SUBMIT ----------
+  // ---------- CHECK-IN SUBMIT (REQUIRES LIVE GPS + LIVE CAMERA SELFIE) ----------
 
   checkinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     let firstInvalid = null;
+    if (!currentCoords.verified || currentCoords.lat === null) {
+      setGpsBanner('gps-out', 'Location Permission Needed', 'Please allow live GPS location before continuing.');
+      firstInvalid = btnRequestGps;
+    }
     if (!selfieDataInput.value) {
       selfieErrorEl.classList.add('visible');
-      firstInvalid = btnStartCamera;
+      if (!firstInvalid) firstInvalid = btnStartCamera;
     }
     for (const field of [inputName, inputFrom, inputPhone]) {
       if (!field.checkValidity()) {
@@ -620,19 +641,11 @@
       return;
     }
 
-    if (!currentCoords.verified && activeCampusMap) {
-      const gate = (activeCampusMap.graphNodes && activeCampusMap.graphNodes.main_gate) || { x: 500, y: 615 };
-      const gps = campus.mapToGps(gate.x, gate.y, activeCampusMap.config);
-      currentCoords = { lat: gps.lat, lng: gps.lng, mapX: gate.x, mapY: gate.y, source: 'gate-scan', verified: true };
-    }
-
     btnSubmitCheckin.disabled = true;
     btnSubmitCheckin.textContent = 'Opening Map…';
 
     try {
       const payload = {
-        college: activeCampusMap.institution.slug,
-        institutionId: activeCampusMap.institution.id,
         name: inputName.value.trim(),
         originFrom: inputFrom.value.trim(),
         phone: inputPhone.value.trim(),
@@ -643,7 +656,7 @@
         lng: currentCoords.lng,
         mapX: currentCoords.mapX,
         mapY: currentCoords.mapY,
-        locationSource: currentCoords.source,
+        locationSource: 'gps',
         entryTime: new Date().toISOString(),
         selfieData: selfieDataInput.value,
         selfieLat: selfieMeta ? selfieMeta.lat : currentCoords.lat,
@@ -688,12 +701,12 @@
     workRoomDetail.textContent = `${targetBuilding.name} • ${work.room}${facultyText}`;
 
     const steps = [
-      `Follow the blue dotted path on the map (${route.distanceMeters} m, about ${route.walkMinutes} min walk) to ${targetBuilding.shortLabel}.`,
+      `Follow the blue route tail (${route.distanceMeters} m, ~${route.walkMinutes} min walk) to ${targetBuilding.shortLabel}.`,
     ];
     if (targetBuilding.hasDeadZone) {
-      steps.push(`Note: Some rooms inside ${targetBuilding.shortLabel} have weak signal — your map image is already saved offline.`);
+      steps.push(`Low-signal zone inside ${targetBuilding.shortLabel}: your map & route remain available offline.`);
     }
-    steps.push(`Finished your work? Tap "I Finished This Work — Pick Next Work" below.`);
+    steps.push(`After completing your work, tap "I Finished This Work — Pick Next Work".`);
 
     for (const text of steps) {
       const li = document.createElement('li');
@@ -719,7 +732,9 @@
     if (!session || !activeCampusMap) return;
     const targetBuildingId = session.work.buildingId;
     const targetBuilding = activeCampusMap.buildings.find((b) => b.id === targetBuildingId) || activeCampusMap.buildings[0];
-    const route = campus.computeRoute(currentCoords.mapX, currentCoords.mapY, targetBuildingId, activeCampusMap);
+    const startX = typeof currentCoords.mapX === 'number' ? currentCoords.mapX : session.visitor.last_map_x;
+    const startY = typeof currentCoords.mapY === 'number' ? currentCoords.mapY : session.visitor.last_map_y;
+    const route = campus.computeRoute(startX, startY, targetBuildingId, activeCampusMap);
     session.route = route;
 
     hudDestination.textContent = targetBuilding.shortLabel;
@@ -729,12 +744,12 @@
 
     const mapState = {
       campusMap: activeCampusMap,
-      visitorX: currentCoords.mapX,
-      visitorY: currentCoords.mapY,
+      visitorX: startX,
+      visitorY: startY,
       visitorTrail,
       targetBuildingId,
       routePoints: route.points,
-      workRangeRadius: session.work.workRangeRadius || 125,
+      workRangeRadius: session.work.workRangeRadius || 105,
       workTitle: session.work.title,
       visitorName: session.visitor.name,
       distanceMeters: route.distanceMeters,
@@ -743,10 +758,7 @@
     };
 
     if (!interactiveMap) {
-      interactiveMap = new mapEngine.InteractiveCampusMap(canvasEl, (clickX, clickY) => {
-        const gps = campus.mapToGps(clickX, clickY, activeCampusMap.config);
-        applyCoordinates(gps.lat, gps.lng, clickX, clickY, 'simulator');
-      });
+      interactiveMap = new mapEngine.InteractiveCampusMap(canvasEl);
     }
     interactiveMap.setState(mapState);
 
@@ -761,6 +773,8 @@
   function enterMapView() {
     if (!session || !session.visitor) return;
     if (session.campusMap) activeCampusMap = session.campusMap;
+    if (checkAndEnforceOfficeHoursExpiry()) return;
+
     showView('map');
 
     const v = session.visitor;
@@ -771,7 +785,9 @@
       passSelfieThumb.hidden = false;
     }
 
-    if (v.status === 'exited' || !campus.isInsideCampus(currentCoords.mapX, currentCoords.mapY, activeCampusMap.config)) {
+    const px = typeof currentCoords.mapX === 'number' ? currentCoords.mapX : v.last_map_x;
+    const py = typeof currentCoords.mapY === 'number' ? currentCoords.mapY : v.last_map_y;
+    if (v.status === 'exited' || !campus.isInsideCampus(px, py, activeCampusMap.config)) {
       lockMapForExit(v.exit_time_local || new Date().toLocaleString());
       return;
     }
@@ -791,15 +807,19 @@
     activeMapContainer.hidden = true;
     campusRangeBadge.textContent = 'Outside Campus';
     campusRangeBadge.className = 'pill pill-danger';
+    lockTitle.textContent = 'You Have Left the Campus';
+    lockDesc.textContent = 'Your exit time has been saved, and the campus map is now closed.';
     exitTimeSummary.textContent = `Exit Time: ${exitTimeLabel}`;
   }
 
   async function handleVisitorPositionUpdate(inside) {
     if (!session || !session.visitor) return;
+    if (checkAndEnforceOfficeHoursExpiry()) return;
     const nowIso = new Date().toISOString();
 
     if (!inside) {
       const localExit = new Date(nowIso).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
         year: 'numeric',
         month: 'short',
         day: '2-digit',
@@ -839,7 +859,6 @@
           showView('checkin');
           return;
         }
-        if (!res.ok) throw new Error('exit sync failed');
       } catch {
         enqueueSync({
           url: `/api/visitors/${encodeURIComponent(session.visitor.id)}/exit`,
@@ -850,7 +869,7 @@
       return;
     }
 
-    if (session.visitor.status === 'exited') return;
+    if (session.visitor.status === 'exited' || session.visitor.status === 'expired') return;
 
     refreshRouteAndSnippet();
     updateNetworkAndOfflineUI();
@@ -869,12 +888,18 @@
           lng: currentCoords.lng,
           mapX: currentCoords.mapX,
           mapY: currentCoords.mapY,
-          locationSource: currentCoords.source,
-          simulatedOffline: simulatedDeadZone,
+          locationSource: 'gps',
           timestamp: nowIso,
         }),
       })
-        .then((r) => {
+        .then(async (r) => {
+          if (r.status === 403) {
+            const d = await r.json().catch(() => ({}));
+            if (d.officeHoursExpired) {
+              lockForOfficeHoursExpired();
+              return null;
+            }
+          }
           if (r.status === 404 || r.status === 401) {
             localStorage.removeItem(STORAGE_SESSION_KEY);
             session = null;
@@ -911,6 +936,7 @@
 
   function openBackingScreen() {
     if (!session || !session.visitor) return;
+    if (checkAndEnforceOfficeHoursExpiry()) return;
     const v = session.visitor;
     backingProfileSummary.innerHTML = `
       <div class="gps-row">
@@ -933,6 +959,8 @@
 
   async function submitNewWork(workTitle, workId, facultyName) {
     if (!session || !session.visitor) return;
+    if (checkAndEnforceOfficeHoursExpiry()) return;
+
     const payload = {
       workTitle,
       workId: workId || undefined,
@@ -954,6 +982,10 @@
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (res.status === 403 && data.officeHoursExpired) {
+        lockForOfficeHoursExpired();
+        return;
+      }
       if (res.status === 404 || res.status === 401) {
         localStorage.removeItem(STORAGE_SESSION_KEY);
         session = null;
@@ -972,7 +1004,9 @@
       enterMapView();
     } catch {
       const resolved = campus.resolveWorkSelection(workTitle, workId, activeCampusMap);
-      const route = campus.computeRoute(currentCoords.mapX, currentCoords.mapY, resolved.buildingId, activeCampusMap);
+      const startX = typeof currentCoords.mapX === 'number' ? currentCoords.mapX : session.visitor.last_map_x;
+      const startY = typeof currentCoords.mapY === 'number' ? currentCoords.mapY : session.visitor.last_map_y;
+      const route = campus.computeRoute(startX, startY, resolved.buildingId, activeCampusMap);
       session.visitor.current_work = resolved.title;
       session.visitor.current_building_id = resolved.buildingId;
       if (facultyName) session.visitor.faculty_name = facultyName;
@@ -1010,56 +1044,22 @@
     localStorage.removeItem(STORAGE_SNIPPET_KEY);
     session = null;
     visitorTrail = [];
-    simulatedDeadZone = false;
     checkinForm.reset();
     selectedWorkTitle.value = '';
     selectedWorkId.value = '';
     selectedWorkDisplay.className = 'shutter-placeholder';
     selectedWorkDisplay.textContent = 'Choose Admission, Results, or type your work…';
     btnOpenShutter.classList.remove('has-value');
-    btnRetakeSelfie.click();
-
-    const gate = (activeCampusMap && activeCampusMap.graphNodes && activeCampusMap.graphNodes.main_gate) || { x: 500, y: 615 };
-    const gps = campus.mapToGps(gate.x, gate.y, activeCampusMap ? activeCampusMap.config : campus.DEFAULT_CONFIG);
-    applyCoordinates(gps.lat, gps.lng, gate.x, gate.y, 'simulator');
+    selfieDataInput.value = '';
+    selfieMeta = null;
+    selfieBox.classList.remove('captured');
+    selfiePreviewImg.hidden = true;
+    selfiePlaceholder.hidden = false;
+    btnStartCamera.hidden = false;
+    btnCaptureSelfie.hidden = true;
+    btnRetakeSelfie.hidden = true;
     showView('checkin');
-  });
-
-  simWalkStepBtn.addEventListener('click', () => {
-    if (!session || !session.route || session.route.points.length < 2) return;
-    const nextPt = session.route.points[1];
-    const dx = nextPt.x - currentCoords.mapX;
-    const dy = nextPt.y - currentCoords.mapY;
-    const dist = Math.hypot(dx, dy);
-    const step = 45;
-    let nx = nextPt.x;
-    let ny = nextPt.y;
-    if (dist > step) {
-      nx = currentCoords.mapX + (dx / dist) * step;
-      ny = currentCoords.mapY + (dy / dist) * step;
-    }
-    const gps = campus.mapToGps(nx, ny, activeCampusMap.config);
-    applyCoordinates(gps.lat, gps.lng, nx, ny, 'simulator');
-  });
-
-  simArriveBtn.addEventListener('click', () => {
-    if (!session || !activeCampusMap) return;
-    const bldg = activeCampusMap.buildings.find((b) => b.id === session.work.buildingId);
-    if (!bldg) return;
-    const gps = campus.mapToGps(bldg.x, bldg.y, activeCampusMap.config);
-    applyCoordinates(gps.lat, gps.lng, bldg.x, bldg.y, 'simulator');
-  });
-
-  simDeadZoneBtn.addEventListener('click', () => {
-    simulatedDeadZone = !simulatedDeadZone;
-    updateNetworkAndOfflineUI();
-  });
-
-  simExitCampusBtn.addEventListener('click', () => {
-    const outX = 500;
-    const outY = 690;
-    const gps = campus.mapToGps(outX, outY, activeCampusMap.config);
-    applyCoordinates(gps.lat, gps.lng, outX, outY, 'simulator');
+    requestLiveGps();
   });
 
   function escapeHtml(str) {
@@ -1070,52 +1070,21 @@
       .replace(/"/g, '&quot;');
   }
 
-  async function loadCampus(slug) {
-    const res = await fetch(`/api/campus?college=${encodeURIComponent(slug || '')}`);
-    const data = await res.json();
-    activeCampusMap = data;
-    brandCollegeName.textContent = data.institution.name;
-    heroCollegeDesc.textContent = `Welcome to ${data.institution.name}. Share your location, snap a quick selfie, and pick your work or faculty.`;
-    populateFacultyDropdowns('');
-
-    const params = new URLSearchParams(window.location.search);
-    const nodeKey = params.get('node');
-    if (nodeKey && data.graphNodes && data.graphNodes[nodeKey]) {
-      const n = data.graphNodes[nodeKey];
-      const gps = campus.mapToGps(n.x, n.y, data.config);
-      currentCoords = { lat: gps.lat, lng: gps.lng, mapX: n.x, mapY: n.y, source: 'qr-node', verified: true };
-      setGpsBanner('gps-ok', 'Gate Location Confirmed', 'Ready for check-in.');
-    }
-  }
-
-  collegeSelect.addEventListener('change', async () => {
-    await loadCampus(collegeSelect.value);
-    const gate = (activeCampusMap.graphNodes && activeCampusMap.graphNodes.main_gate) || { x: 500, y: 615 };
-    const gps = campus.mapToGps(gate.x, gate.y, activeCampusMap.config);
-    if (currentCoords.source !== 'gps') {
-      applyCoordinates(gps.lat, gps.lng, gate.x, gate.y, 'simulator');
-    }
-  });
-
   (async function init() {
     flushSyncQueue();
-    const params = new URLSearchParams(window.location.search);
-    const urlCollege = params.get('college') || '';
-
     try {
-      const instRes = await fetch('/api/institutions');
-      const instData = await instRes.json();
-      collegeSelect.innerHTML = '';
-      for (const inst of instData.institutions || []) {
-        const opt = document.createElement('option');
-        opt.value = inst.slug;
-        opt.textContent = inst.short_name;
-        if (urlCollege && inst.slug === urlCollege) opt.selected = true;
-        collegeSelect.appendChild(opt);
-      }
-      await loadCampus(urlCollege || (instData.institutions[0] && instData.institutions[0].slug));
+      const res = await fetch('/api/campus');
+      const data = await res.json();
+      activeCampusMap = data;
+      localStorage.setItem(STORAGE_CAMPUS_CACHE_KEY, JSON.stringify(data));
     } catch {
-      // Offline fallback
+      const cached = localStorage.getItem(STORAGE_CAMPUS_CACHE_KEY);
+      if (cached) activeCampusMap = JSON.parse(cached);
+    }
+
+    if (activeCampusMap) {
+      applyCollegeBranding(activeCampusMap);
+      populateFacultyDropdowns('');
     }
 
     const raw = localStorage.getItem(STORAGE_SESSION_KEY);
@@ -1123,44 +1092,49 @@
       try {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.visitor) {
-          // If online, verify session still exists on server; if 404/401, clear stale session cleanly
-          if (navigator.onLine) {
-            try {
-              const checkRes = await fetch(`/api/visitors/${encodeURIComponent(parsed.visitor.id)}`, {
-                headers: { 'x-visitor-token': parsed.visitorToken || '' },
-              });
-              if (checkRes.status === 404 || checkRes.status === 401) {
-                localStorage.removeItem(STORAGE_SESSION_KEY);
-                localStorage.removeItem(STORAGE_SNIPPET_KEY);
-                requestLiveGps();
-                updateNetworkAndOfflineUI();
-                return;
+          if (activeCampusMap && campus.isSessionExpiredByOfficeHours(parsed.visitor.entry_time, activeCampusMap.config)) {
+            localStorage.removeItem(STORAGE_SESSION_KEY);
+            localStorage.removeItem(STORAGE_SNIPPET_KEY);
+          } else {
+            if (navigator.onLine) {
+              try {
+                const checkRes = await fetch(`/api/visitors/${encodeURIComponent(parsed.visitor.id)}`, {
+                  headers: { 'x-visitor-token': parsed.visitorToken || '' },
+                });
+                if (!checkRes.ok) {
+                  localStorage.removeItem(STORAGE_SESSION_KEY);
+                  localStorage.removeItem(STORAGE_SNIPPET_KEY);
+                  requestLiveGps();
+                  updateNetworkAndOfflineUI();
+                  return;
+                }
+              } catch {
+                // Offline fallback continues with cached pass
               }
-            } catch {
-              // Offline: allow cached session to restore!
             }
+            session = parsed;
+            if (typeof parsed.visitor.last_lat === 'number' && typeof parsed.visitor.last_lng === 'number') {
+              currentCoords = {
+                lat: parsed.visitor.last_lat,
+                lng: parsed.visitor.last_lng,
+                mapX: parsed.visitor.last_map_x,
+                mapY: parsed.visitor.last_map_y,
+                source: 'gps',
+                verified: true,
+              };
+            }
+            enterMapView();
+            requestLiveGps();
+            return;
           }
-          session = parsed;
-          if (parsed.campusMap) activeCampusMap = parsed.campusMap;
-          if (typeof parsed.visitor.last_map_x === 'number' && typeof parsed.visitor.last_map_y === 'number') {
-            currentCoords = {
-              lat: parsed.visitor.last_lat,
-              lng: parsed.visitor.last_lng,
-              mapX: parsed.visitor.last_map_x,
-              mapY: parsed.visitor.last_map_y,
-              source: parsed.visitor.location_source || 'simulator',
-              verified: true,
-            };
-          }
-          enterMapView();
-          return;
         }
       } catch {
         localStorage.removeItem(STORAGE_SESSION_KEY);
       }
     }
 
-    if (!currentCoords.verified) requestLiveGps();
+    requestLiveGps();
+    startCameraStream();
     updateNetworkAndOfflineUI();
   })();
 })();

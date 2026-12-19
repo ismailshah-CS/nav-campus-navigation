@@ -1,180 +1,143 @@
-// Multi-college initial seed maps (Horizon Institute of Technology + Summit College of Engineering)
+// Real IIT Bombay (Powai, Mumbai) campus map data aligned to Web Mercator zoom 16.
+// Coordinates use real IIT Bombay GPS locations so slippy map tiles and route tails align accurately.
 
-const HORIZON_MAP = {
-  config: {
-    slug: 'horizon',
-    name: 'Horizon Institute of Technology',
-    shortName: 'Horizon Campus',
-    mapWidth: 1000,
-    mapHeight: 700,
-    metersPerUnit: 0.6,
-    originLat: 12.9716,
-    originLng: 77.5946,
-    boundaryPolygon: [
-      { x: 95, y: 55 },
-      { x: 905, y: 55 },
-      { x: 940, y: 200 },
-      { x: 940, y: 615 },
-      { x: 640, y: 655 },
-      { x: 500, y: 668 },
-      { x: 360, y: 655 },
-      { x: 70, y: 615 },
-      { x: 70, y: 200 },
-    ],
-    deadZones: [
-      { id: 'dz-library', name: 'Library Lower Arcade (Low Signal Zone)', x: 260, y: 390, radius: 78 },
-      { id: 'dz-eng-basement', name: 'Engineering Lab Basement (Dead Zone)', x: 760, y: 220, radius: 75 },
-    ],
-  },
-  buildings: [
-    { id: 'main_gate', name: 'Main Gate & Security', shortLabel: 'Main Gate', category: 'Entry / Exit', x: 500, y: 625, width: 110, height: 44, color: '#0f766e', description: 'QR Check-in Point & Visitor Exit Gate', floors: [{ floor: 0, name: 'Ground Gatehouse', rooms: ['Security Desk', 'Visitor Kiosk'] }] },
-    { id: 'admin_block', name: 'Administration & Admissions Block', shortLabel: 'Admin Block', category: 'Administration', x: 500, y: 475, width: 170, height: 82, color: '#1d4ed8', description: 'Admissions, Principal Office, Fee Counter & Help Desk', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Admission Counter 1-3', 'Fee & Accounts Desk', 'Visitor Help Desk', 'Elevator & Stairs'] }, { floor: 1, name: '1st Floor', rooms: ['Registrar Office', 'Scholarship Cell'] }, { floor: 2, name: '2nd Floor', rooms: ['Suite 201: Principal Office', 'Board Room'] }] },
-    { id: 'auditorium', name: 'Grand Auditorium & Seminar Hall', shortLabel: 'Auditorium', category: 'Events', x: 500, y: 270, width: 150, height: 86, color: '#7c3aed', description: 'Convocation Hall, Seminars & Parent Orientations', floors: [{ floor: 0, name: 'Main Hall', rooms: ['Stage & Seating', 'VIP Lounge', 'North Staircase'] }] },
-    { id: 'library', name: 'Central Library & Digital Hub', shortLabel: 'Central Library', category: 'Academic', x: 250, y: 390, width: 140, height: 92, color: '#0369a1', description: 'Reading Hall, Archives & Research Wing (Low signal in lower stack)', hasDeadZone: true, floors: [{ floor: -1, name: 'Lower Stack (No-Internet Zone)', rooms: ['Archival Vault', 'Thesis Records'] }, { floor: 0, name: 'Ground Floor', rooms: ['Circulation Desk', 'Reference Hall'] }, { floor: 1, name: '1st Floor', rooms: ['Digital E-Library', 'Silent Study Zone'] }] },
-    { id: 'cs_block', name: 'Computer Science & IT Block', shortLabel: 'CS & IT Block', category: 'Department', x: 225, y: 195, width: 155, height: 88, color: '#2563eb', description: 'CSE Dept, AI Labs & Faculty Cabins', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Lab CS-01', 'Server Room'] }, { floor: 1, name: '1st Floor', rooms: ['Classroom C-101', 'Classroom C-102', 'Lift A'] }, { floor: 2, name: '2nd Floor', rooms: ['CSE HOD Cabin', 'AI Research Lab'] }] },
-    { id: 'placement', name: 'Placement & Career Cell', shortLabel: 'Placement Cell', category: 'Career', x: 365, y: 290, width: 105, height: 62, color: '#0d9488', description: 'Campus Recruitment, Interviews & Corporate Relations', floors: [{ floor: 1, name: '1st Floor', rooms: ['Seminar Room P1', 'Interview Cubicles 1-6'] }] },
-    { id: 'eng_block', name: 'Engineering & Robotics Labs', shortLabel: 'Engg. Labs', category: 'Department', x: 765, y: 215, width: 165, height: 94, color: '#4338ca', description: 'Mechanical, ECE Labs & Heavy Workshop (Basement dead zone)', hasDeadZone: true, floors: [{ floor: -1, name: 'Basement (Dead Zone)', rooms: ['Heavy Robotics Workshop', 'Fluid Mechanics Lab'] }, { floor: 0, name: 'Ground Floor', rooms: ['ECE Lab 1', 'Lab 2'] }] },
-    { id: 'exam_cell', name: 'Examination & Transcripts Cell', shortLabel: 'Exam Cell', category: 'Administration', x: 750, y: 430, width: 145, height: 78, color: '#b45309', description: 'Marksheets, Certificates, Verification & Transcripts', floors: [{ floor: 0, name: 'Ground Floor East', rooms: ['Room E-104: Transcripts', 'Controller of Exams'] }] },
-    { id: 'canteen', name: 'Campus Cafeteria & Food Court', shortLabel: 'Cafeteria', category: 'Amenities', x: 640, y: 330, width: 108, height: 64, color: '#d97706', description: 'Dining Hall, Coffee Bar & Visitor Lounge', floors: [{ floor: 0, name: 'Ground Plaza', rooms: ['Food Counters', 'Visitor Coffee Lounge'] }] },
-    { id: 'hostel_office', name: 'Hostel & Student Welfare Office', shortLabel: 'Hostel Office', category: 'Residential', x: 805, y: 555, width: 130, height: 66, color: '#be185d', description: 'Hostel Allotment, Parent Guest Rooms & Transport Desk', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Room H-02: Warden Desk', 'Parent Guest Wing'] }] },
-    { id: 'medical', name: 'Medical & First Aid Center', shortLabel: 'Medical Center', category: 'Amenities', x: 195, y: 540, width: 118, height: 62, color: '#dc2626', description: 'Campus Clinic, Pharmacy & Emergency Care', floors: [{ floor: 0, name: 'Ground Wing', rooms: ['Triage & Doctor Room', 'First Aid'] }] },
-    { id: 'sports', name: 'Sports Complex & Grounds', shortLabel: 'Sports Complex', category: 'Amenities', x: 495, y: 120, width: 190, height: 68, color: '#15803d', description: 'Indoor Stadium, Track & Sports Office', floors: [{ floor: 0, name: 'Ground Arena', rooms: ['Indoor Court', 'Coach Office'] }] },
+const campus = require('./campus-data');
+
+const IITB_CONFIG = {
+  slug: 'iitb',
+  name: 'IIT Bombay Campus',
+  shortName: 'IIT Bombay',
+  welcomeTitle: 'Welcome to Our College',
+  welcomeSubtitle:
+    'Namaste! Please allow your location and camera to take a quick selfie and get accurate campus directions.',
+  contactInfo: 'Main Gate Security & Visitor Help Desk • Powai, Mumbai',
+  officeStart: '09:00',
+  officeEnd: '18:00',
+  timezone: 'Asia/Kolkata',
+  mapWidth: 1000,
+  mapHeight: 700,
+  originLat: 19.1315,
+  originLng: 72.9146,
+  tileZoom: 16,
+  // Real IIT Bombay perimeter lat/lng converted to exact map pixels
+  boundaryLatLng: [
+    [19.1388, 72.9055],
+    [19.1388, 72.9228],
+    [19.1243, 72.9228],
+    [19.1243, 72.9055],
   ],
-  graphNodes: {
-    main_gate: { x: 500, y: 615 },
-    south_plaza: { x: 500, y: 555 },
-    west_gate_path: { x: 345, y: 555 },
-    east_gate_path: { x: 655, y: 555 },
-    medical: { x: 255, y: 540 },
-    hostel_office: { x: 740, y: 555 },
-    admin_block: { x: 500, y: 475 },
-    west_quad: { x: 345, y: 440 },
-    east_quad: { x: 655, y: 440 },
-    library: { x: 315, y: 390 },
-    exam_cell: { x: 685, y: 430 },
-    central_hub: { x: 500, y: 365 },
-    canteen: { x: 620, y: 335 },
-    placement: { x: 385, y: 320 },
-    auditorium: { x: 500, y: 270 },
-    north_west: { x: 310, y: 215 },
-    north_center: { x: 500, y: 195 },
-    north_east: { x: 675, y: 215 },
-    cs_block: { x: 275, y: 215 },
-    eng_block: { x: 725, y: 215 },
-    sports: { x: 495, y: 145 },
-  },
-  graphEdges: [
-    ['main_gate', 'south_plaza'],
-    ['south_plaza', 'admin_block'],
-    ['south_plaza', 'west_gate_path'],
-    ['south_plaza', 'east_gate_path'],
-    ['west_gate_path', 'medical'],
-    ['west_gate_path', 'west_quad'],
-    ['east_gate_path', 'hostel_office'],
-    ['east_gate_path', 'east_quad'],
-    ['admin_block', 'west_quad'],
-    ['admin_block', 'east_quad'],
-    ['admin_block', 'central_hub'],
-    ['west_quad', 'library'],
-    ['west_quad', 'placement'],
-    ['east_quad', 'exam_cell'],
-    ['east_quad', 'canteen'],
-    ['central_hub', 'placement'],
-    ['central_hub', 'canteen'],
-    ['central_hub', 'auditorium'],
-    ['library', 'north_west'],
-    ['placement', 'north_west'],
-    ['placement', 'auditorium'],
-    ['canteen', 'auditorium'],
-    ['canteen', 'north_east'],
-    ['auditorium', 'north_center'],
-    ['north_west', 'cs_block'],
-    ['north_west', 'north_center'],
-    ['north_east', 'eng_block'],
-    ['north_east', 'north_center'],
-    ['north_center', 'sports'],
-  ],
-  workOptions: [
-    { id: 'work-adm-commerce', title: 'Admission — Commerce Stream', buildingId: 'admin_block', category: 'Admission', room: 'Admin Block, Ground Floor Counter 1', keywords: 'admission addmission commerce bcom bba joining inquiry', workRangeRadius: 120 },
-    { id: 'work-adm-science', title: 'Admission — Science Stream', buildingId: 'admin_block', category: 'Admission', room: 'Admin Block, Ground Floor Counter 2', keywords: 'admission addmission science bsc pcm pcb joining inquiry', workRangeRadius: 120 },
-    { id: 'work-res-commerce', title: 'Results — Commerce Stream', buildingId: 'exam_cell', category: 'Results', room: 'Exam Cell, Room E-102 (Commerce Desk)', keywords: 'results marksheet commerce bcom grades verification', workRangeRadius: 125 },
-    { id: 'work-res-science', title: 'Results — Science Stream', buildingId: 'exam_cell', category: 'Results', room: 'Exam Cell, Room E-104 (Science Desk)', keywords: 'results marksheet science bsc practical grades verification', workRangeRadius: 125 },
-    { id: 'work-fees', title: 'Fee Payment & Accounts Desk', buildingId: 'admin_block', category: 'Finance', room: 'Ground Floor, East Desk', keywords: 'fee payment accounts challan receipt scholarship refund', workRangeRadius: 115 },
-    { id: 'work-principal', title: 'Principal / Dean Appointment', buildingId: 'admin_block', category: 'Administration', room: '2nd Floor, Suite 201', keywords: 'principal dean director meeting appointment official', workRangeRadius: 115 },
-    { id: 'work-library', title: 'Central Library / Book & Archive Visit', buildingId: 'library', category: 'Academic', room: 'Central Library, Floor 1 & Lower Stack', keywords: 'library book journal archive reading study research', workRangeRadius: 125 },
-    { id: 'work-cse', title: 'Computer Science (CSE) Dept / Faculty Meet', buildingId: 'cs_block', category: 'Department', room: 'CS Block, 2nd Floor HOD Room', keywords: 'cs cse computer science it software faculty hod project', workRangeRadius: 130 },
-    { id: 'work-eng-labs', title: 'Engineering & Science Labs', buildingId: 'eng_block', category: 'Department', room: 'Engineering Block, Basement & Lab 2', keywords: 'engineering mechanical ece robotics workshop lab equipment', workRangeRadius: 130 },
-    { id: 'work-placement', title: 'Placement & Career Cell', buildingId: 'placement', category: 'Placement', room: 'Placement Cell, Seminar Room P1', keywords: 'placement job interview hr recruiter company drive career', workRangeRadius: 115 },
-    { id: 'work-auditorium', title: 'Auditorium / Seminar Hall', buildingId: 'auditorium', category: 'Events', room: 'Grand Auditorium Main Hall', keywords: 'event seminar auditorium conference orientation workshop guest', workRangeRadius: 125 },
-    { id: 'work-hostel', title: 'Hostel & Parent Guest Room', buildingId: 'hostel_office', category: 'Residential', room: 'Hostel Admin Desk, Room H-02', keywords: 'hostel room warden accommodation parent stay mess', workRangeRadius: 125 },
-    { id: 'work-canteen', title: 'Campus Cafeteria / Visitor Lounge', buildingId: 'canteen', category: 'Amenities', room: 'Ground Floor Dining Plaza', keywords: 'canteen cafeteria food coffee lunch tea lounge wait', workRangeRadius: 110 },
-    { id: 'work-medical', title: 'Medical & First Aid Center', buildingId: 'medical', category: 'Amenities', room: 'Campus Health Wing', keywords: 'medical doctor nurse clinic health emergency medicine', workRangeRadius: 115 },
-    { id: 'work-sports', title: 'Sports Complex & Grounds', buildingId: 'sports', category: 'Amenities', room: 'Indoor Stadium Reception', keywords: 'sports stadium ground tournament coach gym athletics', workRangeRadius: 135 },
-    { id: 'work-exit-gate', title: 'Exit Campus — Back to Main Gate', buildingId: 'main_gate', category: 'Exit', room: 'Main Entry / Exit Gate', keywords: 'exit back return gate leave home done completed', workRangeRadius: 110 },
-  ],
-  facultyList: [
-    { id: 'fac-1', name: 'Prof. R. Kulkarni', stream: 'Commerce', role: 'Admissions & Commerce HOD', buildingId: 'admin_block' },
-    { id: 'fac-2', name: 'Prof. M. Joshi', stream: 'Commerce', role: 'Results & Exam Coordinator (Commerce)', buildingId: 'exam_cell' },
-    { id: 'fac-3', name: 'Dr. A. Nair', stream: 'Science', role: 'Admissions & Science Dean', buildingId: 'admin_block' },
-    { id: 'fac-4', name: 'Dr. K. Iyer', stream: 'Science', role: 'Results & Lab Coordinator (Science)', buildingId: 'exam_cell' },
-    { id: 'fac-5', name: 'Prof. S. Verma', stream: 'Science / CS', role: 'Computer Science HOD', buildingId: 'cs_block' },
-    { id: 'fac-6', name: 'Dr. P. Menon', stream: 'Administration', role: 'Principal Office', buildingId: 'admin_block' },
-    { id: 'fac-7', name: 'Ms. N. Rao', stream: 'General', role: 'Central Library Head', buildingId: 'library' },
+  deadZonesLatLng: [
+    { id: 'dz-library', name: 'Central Library Basement (Low Signal)', lat: 19.1331, lng: 72.9154, radius: 56 },
+    { id: 'dz-lhc', name: 'Lecture Hall Lower Wing (Low Signal)', lat: 19.1309, lng: 72.9168, radius: 52 },
   ],
 };
 
-const SUMMIT_MAP = {
-  config: {
-    slug: 'summit',
-    name: 'Summit College of Science',
-    shortName: 'Summit Campus',
-    mapWidth: 1000,
-    mapHeight: 700,
-    metersPerUnit: 0.6,
-    originLat: 13.0211,
-    originLng: 77.6412,
-    boundaryPolygon: [
-      { x: 110, y: 70 },
-      { x: 890, y: 70 },
-      { x: 910, y: 620 },
-      { x: 500, y: 660 },
-      { x: 90, y: 620 },
-    ],
-    deadZones: [
-      { id: 'dz-summit-vault', name: 'Science Vault Basement (Dead Zone)', x: 300, y: 260, radius: 72 },
-    ],
-  },
-  buildings: [
-    { id: 'main_gate', name: 'Summit Main Gate', shortLabel: 'Main Gate', category: 'Entry / Exit', x: 500, y: 615, width: 120, height: 44, color: '#0f766e', description: 'Visitor Verification Gate', floors: [{ floor: 0, name: 'Gate', rooms: ['Security Cabin'] }] },
-    { id: 'admin_block', name: 'Summit Dean & Admissions Tower', shortLabel: 'Dean Tower', category: 'Administration', x: 500, y: 445, width: 165, height: 84, color: '#1d4ed8', description: 'Admissions, Accounts & Dean Office', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Admissions Desk', 'Fee Counter'] }, { floor: 1, name: '1st Floor', rooms: ['Dean Suite'] }] },
-    { id: 'science_hub', name: 'Bio & Physics Research Hub', shortLabel: 'Science Hub', category: 'Department', x: 295, y: 255, width: 165, height: 90, color: '#0369a1', description: 'Biotech & Physics Labs (Basement low signal)', hasDeadZone: true, floors: [{ floor: -1, name: 'Basement Vault', rooms: ['Electron Microscopy Lab'] }, { floor: 0, name: 'Ground Floor', rooms: ['Bio Lab 1', 'Physics Lab'] }] },
-    { id: 'summit_lib', name: 'Summit Knowledge Library', shortLabel: 'Library', category: 'Academic', x: 715, y: 270, width: 150, height: 88, color: '#7c3aed', description: 'Reading Rooms & Digital Archives', floors: [{ floor: 0, name: 'Ground', rooms: ['Main Reading Room'] }] },
-  ],
-  graphNodes: {
-    main_gate: { x: 500, y: 615 },
-    admin_block: { x: 500, y: 445 },
-    central_cross: { x: 500, y: 270 },
-    science_hub: { x: 345, y: 255 },
-    summit_lib: { x: 660, y: 270 },
-  },
-  graphEdges: [
-    ['main_gate', 'admin_block'],
-    ['admin_block', 'central_cross'],
-    ['central_cross', 'science_hub'],
-    ['central_cross', 'summit_lib'],
-  ],
+// Precompute pixel positions from real IITB GPS coordinates
+IITB_CONFIG.boundaryPolygon = IITB_CONFIG.boundaryLatLng.map(([lat, lng]) => campus.gpsToMap(lat, lng, IITB_CONFIG));
+IITB_CONFIG.deadZones = IITB_CONFIG.deadZonesLatLng.map((dz) => {
+  const pt = campus.gpsToMap(dz.lat, dz.lng, IITB_CONFIG);
+  return { id: dz.id, name: dz.name, x: pt.x, y: pt.y, lat: dz.lat, lng: dz.lng, radius: dz.radius };
+});
+
+function place(lat, lng) {
+  const pt = campus.gpsToMap(lat, lng, IITB_CONFIG);
+  return { x: Math.round(pt.x), y: Math.round(pt.y), lat, lng };
+}
+
+const RAW_BUILDINGS = [
+  { id: 'main_gate', name: 'IIT Bombay Main Gate (Powai)', shortLabel: 'Main Gate', category: 'Entry / Exit', lat: 19.1253, lng: 72.9175, width: 108, height: 34, color: '#1e4620', description: 'Adi Shankaracharya Marg Main Gate & Security Desk', floors: [{ floor: 0, name: 'Gatehouse', rooms: ['Visitor Pass Counter', 'Security Desk'] }] },
+  { id: 'vmcc', name: 'Victor Menezes Convention Centre (VMCC)', shortLabel: 'VMCC', category: 'Events & Conferences', lat: 19.1327, lng: 72.9171, width: 102, height: 42, color: '#7c3aed', description: 'Conferences, Seminars & Guest Registration', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Reception', 'Auditorium'] }] },
+  { id: 'lhc', name: 'Lecture Hall Complex (LHC)', shortLabel: 'LHC', category: 'Academic', lat: 19.1309, lng: 72.9169, width: 98, height: 42, color: '#0369a1', description: 'Lecture Halls LT-101 to LT-305', hasDeadZone: true, floors: [{ floor: 0, name: 'Ground Floor', rooms: ['LH 101', 'LH 102'] }, { floor: 1, name: '1st Floor', rooms: ['LH 201', 'LH 202'] }] },
+  { id: 'kresit', name: 'KReSIT (CSE Department)', shortLabel: 'KReSIT / CSE', category: 'Department', lat: 19.1304, lng: 72.9157, width: 106, height: 42, color: '#1d4ed8', description: 'Computer Science & Engineering Department', floors: [{ floor: 0, name: 'Ground', rooms: ['CSE Office', 'Foyer'] }, { floor: 2, name: '2nd Floor', rooms: ['HOD Cabin', 'Systems Lab'] }] },
+  { id: 'central_library', name: 'Central Library (IITB)', shortLabel: 'Central Library', category: 'Academic', lat: 19.1332, lng: 72.9154, width: 112, height: 44, color: '#0f766e', description: 'Main Reading Room & Archives (Low signal in basement)', hasDeadZone: true, floors: [{ floor: -1, name: 'Basement Archives', rooms: ['Thesis Collection'] }, { floor: 0, name: 'Ground Floor', rooms: ['Issue Desk', 'Reading Hall'] }] },
+  { id: 'main_building', name: 'Main Building (Admin & Admissions)', shortLabel: 'Main Building', category: 'Administration', lat: 19.1334, lng: 72.9133, width: 124, height: 46, color: '#1e4620', description: 'Director Office, Academic Office, Admissions & Results Cell', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Academic Section', 'Admissions Desk', 'Results & Verification'] }, { floor: 1, name: '1st Floor', rooms: ['Dean Office', 'Registrar'] }] },
+  { id: 'convocation', name: 'Convocation Hall', shortLabel: 'Convocation Hall', category: 'Events', lat: 19.1322, lng: 72.9137, width: 110, height: 42, color: '#9333ea', description: 'Main Convocation & Cultural Hall', floors: [{ floor: 0, name: 'Main Hall', rooms: ['Main Stage', 'Gallery'] }] },
+  { id: 'gulmohar', name: 'Gulmohar Restaurant & Guest House', shortLabel: 'Gulmohar', category: 'Amenities', lat: 19.1342, lng: 72.9163, width: 100, height: 38, color: '#d97706', description: 'Guest Dining & Visitor Refreshments', floors: [{ floor: 0, name: 'Dining Floor', rooms: ['Cafeteria', 'Guest Lounge'] }] },
+  { id: 'hospital', name: 'IIT Bombay Hospital', shortLabel: 'IITB Hospital', category: 'Medical', lat: 19.1305, lng: 72.9125, width: 104, height: 38, color: '#dc2626', description: '24x7 Campus Medical & Emergency Center', floors: [{ floor: 0, name: 'Ground Floor', rooms: ['OPD', 'Emergency'] }] },
+  { id: 'sac', name: 'Student Activity Centre (SAC)', shortLabel: 'SAC & Gymkhana', category: 'Sports & Student', lat: 19.1355, lng: 72.9139, width: 114, height: 40, color: '#15803d', description: 'Indoor Sports, Swimming Pool & Gymkhana Office', floors: [{ floor: 0, name: 'Ground', rooms: ['Sports Office', 'Badminton Hall'] }] },
+];
+
+const BUILDINGS = RAW_BUILDINGS.map((b) => {
+  const pos = place(b.lat, b.lng);
+  return { ...b, x: pos.x, y: pos.y };
+});
+
+// Road-aligned IIT Bombay walkway / road graph (along Infinite Corridor, Adi Shankaracharya Marg, Gulmohar Rd, Hillside Rd)
+const RAW_NODES = {
+  main_gate: [19.1253, 72.9175],
+  gate_junction: [19.1274, 72.9168],
+  south_circle: [19.1292, 72.9163],
+  kresit: [19.1304, 72.9157],
+  lhc: [19.1309, 72.9169],
+  hospital: [19.1305, 72.9125],
+  west_avenue: [19.1322, 72.9128],
+  convocation: [19.1322, 72.9137],
+  main_building: [19.1334, 72.9133],
+  central_corridor: [19.1326, 72.9154],
+  central_library: [19.1332, 72.9154],
+  vmcc: [19.1327, 72.9171],
+  gulmohar: [19.1342, 72.9163],
+  sac: [19.1355, 72.9139],
+};
+
+const GRAPH_NODES = {};
+for (const [id, [lat, lng]] of Object.entries(RAW_NODES)) {
+  const pt = place(lat, lng);
+  GRAPH_NODES[id] = { x: pt.x, y: pt.y, lat, lng };
+}
+
+const GRAPH_EDGES = [
+  ['main_gate', 'gate_junction'],
+  ['gate_junction', 'south_circle'],
+  ['south_circle', 'kresit'],
+  ['south_circle', 'lhc'],
+  ['south_circle', 'hospital'],
+  ['kresit', 'lhc'],
+  ['kresit', 'central_corridor'],
+  ['lhc', 'vmcc'],
+  ['hospital', 'west_avenue'],
+  ['west_avenue', 'convocation'],
+  ['west_avenue', 'main_building'],
+  ['convocation', 'main_building'],
+  ['convocation', 'central_corridor'],
+  ['main_building', 'central_library'],
+  ['main_building', 'sac'],
+  ['central_corridor', 'central_library'],
+  ['central_corridor', 'vmcc'],
+  ['central_library', 'gulmohar'],
+  ['vmcc', 'gulmohar'],
+  ['gulmohar', 'sac'],
+];
+
+const IITB_MAP = {
+  config: IITB_CONFIG,
+  buildings: BUILDINGS,
+  graphNodes: GRAPH_NODES,
+  graphEdges: GRAPH_EDGES,
   workOptions: [
-    { id: 'sum-adm-comm', title: 'Admission — Commerce Stream', buildingId: 'admin_block', category: 'Admission', room: 'Ground Floor Desk 1', keywords: 'admission commerce joining', workRangeRadius: 125 },
-    { id: 'sum-adm-sci', title: 'Admission — Science Stream', buildingId: 'admin_block', category: 'Admission', room: 'Ground Floor Desk 2', keywords: 'admission science joining', workRangeRadius: 125 },
-    { id: 'sum-res-comm', title: 'Results — Commerce Stream', buildingId: 'admin_block', category: 'Results', room: '1st Floor Results Counter', keywords: 'results marksheet commerce', workRangeRadius: 125 },
-    { id: 'sum-res-sci', title: 'Results — Science Stream', buildingId: 'science_hub', category: 'Results', room: 'Science Hub Office', keywords: 'results marksheet science', workRangeRadius: 130 },
-    { id: 'sum-lib', title: 'Knowledge Library Visit', buildingId: 'summit_lib', category: 'Academic', room: 'Main Reading Room', keywords: 'library books study archive', workRangeRadius: 120 },
-    { id: 'sum-exit', title: 'Exit Campus — Back to Main Gate', buildingId: 'main_gate', category: 'Exit', room: 'Summit Main Gate', keywords: 'exit back gate leave', workRangeRadius: 110 },
+    { id: 'work-adm-commerce', title: 'Admission — Commerce Stream', buildingId: 'main_building', category: 'Admission', room: 'Main Building, Ground Floor Counter 1', keywords: 'admission addmission commerce joining inquiry', workRangeRadius: 105 },
+    { id: 'work-adm-science', title: 'Admission — Science Stream', buildingId: 'main_building', category: 'Admission', room: 'Main Building, Ground Floor Counter 2', keywords: 'admission addmission science joining inquiry', workRangeRadius: 105 },
+    { id: 'work-res-commerce', title: 'Results — Commerce Stream', buildingId: 'main_building', category: 'Results', room: 'Main Building, Academic / Results Desk 1', keywords: 'results marksheet commerce verification', workRangeRadius: 105 },
+    { id: 'work-res-science', title: 'Results — Science Stream', buildingId: 'main_building', category: 'Results', room: 'Main Building, Academic / Results Desk 2', keywords: 'results marksheet science verification', workRangeRadius: 105 },
+    { id: 'work-kresit', title: 'KReSIT / CSE Department Meeting', buildingId: 'kresit', category: 'Department', room: 'KReSIT Ground / 2nd Floor', keywords: 'cse kresit computer science professor meeting', workRangeRadius: 105 },
+    { id: 'work-vmcc', title: 'Conference / Seminar at VMCC', buildingId: 'vmcc', category: 'Events', room: 'VMCC Reception & Halls', keywords: 'vmcc conference seminar event workshop guest', workRangeRadius: 105 },
+    { id: 'work-library', title: 'Central Library Visit', buildingId: 'central_library', category: 'Academic', room: 'Central Library Reading Hall', keywords: 'library books archive study reading', workRangeRadius: 105 },
+    { id: 'work-lhc', title: 'Lecture Hall Complex (LHC)', buildingId: 'lhc', category: 'Academic', room: 'LHC Lecture Rooms', keywords: 'lhc lecture hall exam class', workRangeRadius: 100 },
+    { id: 'work-convocation', title: 'Convocation Hall Event', buildingId: 'convocation', category: 'Events', room: 'Convocation Hall Main Entry', keywords: 'convocation hall ceremony auditorium', workRangeRadius: 105 },
+    { id: 'work-gulmohar', title: 'Gulmohar Cafeteria / Guest House', buildingId: 'gulmohar', category: 'Amenities', room: 'Gulmohar Dining & Guest Lounge', keywords: 'gulmohar food canteen coffee guest house', workRangeRadius: 100 },
+    { id: 'work-hospital', title: 'IITB Hospital / Medical Center', buildingId: 'hospital', category: 'Medical', room: 'Ground Floor OPD', keywords: 'hospital medical doctor clinic emergency', workRangeRadius: 100 },
+    { id: 'work-sac', title: 'SAC / Sports Complex', buildingId: 'sac', category: 'Sports', room: 'Gymkhana Office', keywords: 'sac sports gymkhana swimming ground', workRangeRadius: 105 },
+    { id: 'work-exit-gate', title: 'Exit Campus — Back to Main Gate', buildingId: 'main_gate', category: 'Exit', room: 'Powai Main Gate', keywords: 'exit back return gate leave home done', workRangeRadius: 95 },
   ],
   facultyList: [
-    { id: 'sum-fac-1', name: 'Dr. V. Hegde', stream: 'Science', role: 'Science Dean', buildingId: 'science_hub' },
-    { id: 'sum-fac-2', name: 'Prof. L. Kamath', stream: 'Commerce', role: 'Commerce Coordinator', buildingId: 'admin_block' },
+    { id: 'fac-1', name: 'Prof. R. Kulkarni', stream: 'Commerce', role: 'Admissions & Commerce Coordinator', buildingId: 'main_building' },
+    { id: 'fac-2', name: 'Prof. M. Joshi', stream: 'Commerce', role: 'Results & Academic Desk (Commerce)', buildingId: 'main_building' },
+    { id: 'fac-3', name: 'Dr. A. Nair', stream: 'Science', role: 'Admissions & Science Dean', buildingId: 'main_building' },
+    { id: 'fac-4', name: 'Dr. K. Iyer', stream: 'Science', role: 'Results & Academic Desk (Science)', buildingId: 'main_building' },
+    { id: 'fac-5', name: 'Prof. S. Verma', stream: 'CSE / KReSIT', role: 'Computer Science Faculty', buildingId: 'kresit' },
+    { id: 'fac-6', name: 'Ms. N. Rao', stream: 'Library', role: 'Central Library Head', buildingId: 'central_library' },
+    { id: 'fac-7', name: 'Mr. D. Sawant', stream: 'Events / VMCC', role: 'VMCC Coordinator', buildingId: 'vmcc' },
   ],
 };
 
-module.exports = { HORIZON_MAP, SUMMIT_MAP };
+module.exports = { IITB_MAP };

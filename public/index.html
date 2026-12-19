@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NAV — Welcome to Campus</title>
+  <title>NAV — Welcome to Our College</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#1e3a1e">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="visitor-warm">
@@ -14,74 +14,72 @@
       <a class="brand" href="/">
         <div class="brand-mark" aria-hidden="true">NAV</div>
         <div>
-          <div class="brand-title">NAV Campus Guide</div>
-          <div id="brand-college-name" class="brand-sub">Welcome Visitor</div>
+          <div id="brand-college-title" class="brand-title">IIT Bombay Campus</div>
+          <div id="brand-office-hours" class="brand-sub">Office Hours: 09:00 – 18:00</div>
         </div>
       </a>
       <div class="topbar-actions">
-        <label for="college-select" class="visually-hidden">Choose College</label>
-        <select id="college-select" class="college-select-pill" aria-label="Choose college"></select>
-        <a class="nav-link" href="/student">Student Map</a>
         <span id="network-pill" class="pill pill-online" aria-live="polite">Online</span>
       </div>
     </div>
   </header>
 
   <main class="app-main">
-    <!-- VIEW 1: WARM EDITORIAL NAMASTE VISITOR LANDING PAGE -->
+    <!-- VIEW 1: VISITOR-ONLY WARM NAMASTE LANDING PAGE -->
     <section id="view-checkin" aria-labelledby="checkin-heading">
       <div class="welcome-editorial">
         <img src="/assets/namaste.jpg" alt="Namaste hands welcoming visitors to our college" class="welcome-namaste-bg">
         <div class="welcome-headline-overlay">
           <h1 id="checkin-heading">Welcome to Our College</h1>
         </div>
-        <p id="hero-college-desc" class="welcome-sub">Namaste! We are glad you are here. Share your location, click a quick gate selfie, and tell us your work so we can guide you.</p>
+        <p id="hero-college-desc" class="welcome-sub">Namaste! Please allow your live location and camera to click a selfie and get directions to your work area.</p>
+      </div>
+
+      <div id="office-hours-banner" class="gps-box gps-warn" hidden>
+        <div class="gps-title">Outside Office Hours</div>
+        <div id="office-hours-msg" class="gps-meta">Office hours have ended. Please re-fill this form when visiting during office hours.</div>
       </div>
 
       <div class="card visitor-card-warm">
-        <!-- Step 1: Location -->
+        <!-- Mandatory Live Location Access -->
         <div id="gps-box" class="gps-box">
           <div class="gps-row">
             <div>
-              <div id="gps-status-title" class="gps-title">1. Confirm You Are at Campus</div>
-              <div id="gps-status-meta" class="gps-meta">Allow location so we can guide you from the gate.</div>
+              <div id="gps-status-title" class="gps-title">1. Live Location Access Required</div>
+              <div id="gps-status-meta" class="gps-meta">Waiting for your device GPS permission…</div>
             </div>
-            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-              <button type="button" id="btn-request-gps" class="btn btn-sm btn-primary">Allow Location</button>
-              <button type="button" id="btn-gate-sim" class="btn btn-sm btn-outline">I'm at the Gate</button>
-            </div>
+            <button type="button" id="btn-request-gps" class="btn btn-sm btn-primary">Allow Location</button>
           </div>
         </div>
 
         <form id="checkin-form" novalidate aria-labelledby="form-heading">
-          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">2. Quick Photo &amp; Visitor Details</h2>
+          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">2. Live Selfie &amp; Visitor Details</h2>
 
-          <!-- Step 2: Live Geo-Tagged Selfie -->
+          <!-- Mandatory Live Camera Selfie Access -->
           <div class="form-group">
-            <label>Take a Quick Gate Selfie <span class="req-star" aria-hidden="true">*</span></label>
+            <label>Click a Live Gate Selfie (Camera Required) <span class="req-star" aria-hidden="true">*</span></label>
             <div id="selfie-box" class="selfie-box">
               <div class="selfie-grid">
                 <div class="selfie-viewport">
                   <video id="selfie-video" autoplay playsinline muted hidden></video>
-                  <img id="selfie-preview-img" alt="Your gate selfie preview" hidden>
-                  <span id="selfie-placeholder">Tap "Open Camera" to click your selfie.</span>
+                  <img id="selfie-preview-img" alt="Your live gate selfie" hidden>
+                  <span id="selfie-placeholder">Camera permission is required to take your live selfie.</span>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:0.5rem;">
                   <div id="selfie-geo-meta" class="hint" style="margin:0;">
-                    Location &amp; time are added automatically to your photo.
+                    Allow camera access, look at the lens, and click your selfie.
                   </div>
                   <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-                    <button type="button" id="btn-start-camera" class="btn btn-sm btn-outline">Open Camera</button>
+                    <button type="button" id="btn-start-camera" class="btn btn-sm btn-primary">Allow Camera</button>
                     <button type="button" id="btn-capture-selfie" class="btn btn-sm btn-primary" hidden>Click Selfie</button>
-                    <button type="button" id="btn-retake-selfie" class="btn btn-sm btn-secondary" hidden>Retake</button>
-                    <button type="button" id="btn-demo-selfie" class="btn btn-sm btn-secondary">Sample Selfie (No Cam)</button>
+                    <button type="button" id="btn-retake-selfie" class="btn btn-sm btn-secondary" hidden>Retake Selfie</button>
                   </div>
                 </div>
               </div>
             </div>
             <input type="hidden" id="selfie-data-input" name="selfieData">
             <div id="selfie-error" class="error-msg">
-              <span role="img" aria-label="Error">⚠</span> Please take a quick selfie first.
+              <span role="img" aria-label="Error">⚠</span> Please allow camera access and click a live selfie.
             </div>
           </div>
 
@@ -161,7 +159,6 @@
             </div>
           </div>
 
-          <!-- Selection-Based Faculty Name -->
           <div class="form-group">
             <label for="visitor-faculty">Faculty / Staff Name (Optional)</label>
             <select id="visitor-faculty" name="facultyName">
@@ -176,7 +173,7 @@
       </div>
     </section>
 
-    <!-- VIEW 2: SIMPLE WORK-RANGE CAMPUS MAP -->
+    <!-- VIEW 2: VISITOR WORK-RANGE CAMPUS MAP (IIT BOMBAY) -->
     <section id="view-map" hidden aria-labelledby="map-heading">
       <div class="visitor-strip">
         <div style="display:flex;align-items:center;gap:0.75rem;">
@@ -189,29 +186,28 @@
         <span id="campus-range-badge" class="pill pill-online">Inside Campus</span>
       </div>
 
-      <!-- Outside Campus Lock -->
+      <!-- Outside Campus or Office-Hours Expired Lock -->
       <div id="geofence-lock-panel" class="geofence-lock" hidden>
         <div class="geofence-lock-icon" aria-hidden="true">!</div>
-        <h1 style="margin:0 0 0.45rem;font-size:1.3rem;color:#991b1b;">You Have Left the Campus</h1>
-        <p style="margin:0 0 0.9rem;color:#7f1d1d;">
-          Thank you for visiting! Your exit time has been saved, and the campus map is now closed.
+        <h1 id="lock-title" style="margin:0 0 0.45rem;font-size:1.3rem;color:#991b1b;">You Have Left the Campus</h1>
+        <p id="lock-desc" style="margin:0 0 0.9rem;color:#7f1d1d;">
+          Your exit time has been saved and the campus map is now closed.
         </p>
         <div id="exit-time-summary" class="badge" style="margin-bottom:1.1rem;font-size:0.9rem;padding:0.45rem 0.85rem;">
           Exit Time Saved
         </div>
         <div style="display:flex;gap:0.65rem;justify-content:center;flex-wrap:wrap;">
-          <button type="button" id="btn-new-checkin" class="btn btn-primary">New Check-In at Gate</button>
+          <button type="button" id="btn-new-checkin" class="btn btn-primary">Re-Fill Check-In Form</button>
         </div>
       </div>
 
       <div id="active-map-container">
-        <!-- Offline Snipped Map Image -->
         <div id="offline-snippet-panel" class="offline-snippet-panel" hidden>
           <div class="offline-banner-head">
             <div>
-              <strong style="color:#92400e;font-size:1rem;">Low / No Internet Area — Saved Map Image</strong>
+              <strong style="color:#92400e;font-size:1rem;">Low / No Internet Area — Offline Route &amp; Saved Image</strong>
               <div class="gps-meta" style="color:#78350f;">
-                Here is your saved route image for your work area.
+                Your route trail continues working offline, and here is your saved map image.
               </div>
             </div>
             <a id="btn-download-snippet-offline" class="btn btn-sm btn-warn" download="campus-map-snippet.png" href="#">
@@ -251,27 +247,15 @@
             Done Visiting — Back to Main Gate
           </button>
         </div>
-
-        <details class="sim-panel">
-          <summary>Test Campus Movement (For Demo)</summary>
-          <div class="sim-controls">
-            <button type="button" id="sim-walk-step" class="btn btn-sm btn-secondary">Walk 1 Step</button>
-            <button type="button" id="sim-arrive" class="btn btn-sm btn-secondary">Reach Destination</button>
-            <button type="button" id="sim-dead-zone" class="btn btn-sm btn-warn">Test No-Internet Area</button>
-            <button type="button" id="sim-exit-campus" class="btn btn-sm btn-danger">Step Outside Campus (Exit)</button>
-          </div>
-        </details>
       </div>
     </section>
 
     <!-- VIEW 3: BACKING FEATURE (WORK BAR ONLY) -->
     <section id="view-backing" hidden aria-labelledby="backing-heading">
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:1rem;">
-          <div>
-            <h1 id="backing-heading" style="margin:0;font-size:1.25rem;">What Work Would You Like to Do Next?</h1>
-            <p class="hint" style="margin:0.2rem 0 0;">No need to enter your details again — just choose your next work.</p>
-          </div>
+      <div class="card visitor-card-warm">
+        <div style="margin-bottom:1rem;">
+          <h1 id="backing-heading" style="margin:0;font-size:1.25rem;">What Work Would You Like to Do Next?</h1>
+          <p class="hint" style="margin:0.2rem 0 0;">No need to enter your details again — just choose your next work.</p>
         </div>
 
         <div id="backing-profile-summary" class="gps-box gps-ok" style="margin-bottom:1.15rem;"></div>
@@ -313,7 +297,7 @@
 
     <footer class="visitor-footer-contact">
       <span class="contact-label">Contact</span>
-      <span>Main Gate Security &amp; Visitor Help Desk • Campus Navigation Support</span>
+      <span id="footer-contact-text">Main Gate Security &amp; Visitor Help Desk • Powai, Mumbai</span>
     </footer>
   </main>
 
