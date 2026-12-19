@@ -192,7 +192,7 @@
       ctx.closePath();
       ctx.lineWidth = 2.5;
       ctx.setLineDash([8, 5]);
-      ctx.strokeStyle = 'rgba(30, 70, 32, 0.78)';
+      ctx.strokeStyle = 'rgba(30, 58, 138, 0.78)';
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -248,9 +248,9 @@
       ctx.save();
       ctx.beginPath();
       ctx.arc(targetBuilding.x, targetBuilding.y, workRangeRadius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(30, 70, 32, 0.08)';
+      ctx.fillStyle = 'rgba(30, 58, 138, 0.08)';
       ctx.fill();
-      ctx.strokeStyle = '#1e4620';
+      ctx.strokeStyle = '#1e3a8a';
       ctx.lineWidth = 2.2;
       ctx.setLineDash([6, 4]);
       ctx.stroke();
@@ -272,7 +272,7 @@
       ctx.fill();
 
       ctx.lineWidth = isSelected ? 3 : isTarget ? 2.5 : 1.4;
-      ctx.strokeStyle = isSelected ? '#dc2626' : isTarget ? '#0b1324' : b.color || '#1e4620';
+      ctx.strokeStyle = isSelected ? '#dc2626' : isTarget ? '#0c1b33' : b.color || '#1e3a8a';
       ctx.stroke();
 
       ctx.fillStyle = isTarget ? '#ffffff' : '#1f2937';
@@ -366,7 +366,7 @@
         ctx.save();
         ctx.beginPath();
         ctx.arc(v.last_map_x, v.last_map_y, 7.5, 0, Math.PI * 2);
-        ctx.fillStyle = v.status === 'offline_zone' ? '#f59e0b' : '#1e4620';
+        ctx.fillStyle = v.status === 'offline_zone' ? '#f59e0b' : '#1e3a8a';
         ctx.fill();
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = '#ffffff';
@@ -397,7 +397,7 @@
 
       const pillX = visitorX + 14;
       const pillY = visitorY - 10;
-      ctx.fillStyle = '#1e3a1e';
+      ctx.fillStyle = '#0c1b33';
       drawRoundedRect(ctx, pillX, pillY, 36, 20, 6);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
@@ -414,7 +414,7 @@
       ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
       const labelText = options.chromeLabel || `${config.shortName || 'IIT Bombay'} • LIVE MAP`;
       const labelW = Math.ceil(ctx.measureText(labelText).width + 22);
-      ctx.fillStyle = 'rgba(30, 58, 30, 0.88)';
+      ctx.fillStyle = 'rgba(12, 27, 51, 0.9)';
       drawRoundedRect(ctx, 14, 14, labelW, 28, 7);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
@@ -485,9 +485,9 @@
       outCanvas.height = headerH + cropH + footerH;
       const octx = outCanvas.getContext('2d');
 
-      octx.fillStyle = '#1e3a1e';
+      octx.fillStyle = '#0c1b33';
       octx.fillRect(0, 0, outW, headerH);
-      octx.fillStyle = '#bbf7d0';
+      octx.fillStyle = '#bfdbfe';
       octx.font = '700 12.5px Inter, Segoe UI, sans-serif';
       octx.fillText(`OFFLINE ROUTE & WORK-RANGE MAP • ${config.shortName || 'IIT BOMBAY'}`, 20, 24);
       octx.fillStyle = '#ffffff';

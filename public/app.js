@@ -270,7 +270,7 @@
 
     const detected = Boolean(result && result.detected);
     ctx.lineWidth = 3;
-    ctx.strokeStyle = detected ? '#22c55e' : '#f59e0b';
+    ctx.strokeStyle = detected ? '#2563eb' : '#f59e0b';
     if (detected && result.box) {
       const b = result.box;
       ctx.strokeRect(b.x, b.y, b.width, b.height);
@@ -382,11 +382,11 @@
     const latLabel = currentCoords.verified ? Number(currentCoords.lat).toFixed(5) : 'GPS pending';
     const lngLabel = currentCoords.verified ? Number(currentCoords.lng).toFixed(5) : '';
 
-    ctx.fillStyle = 'rgba(20, 40, 20, 0.86)';
+    ctx.fillStyle = 'rgba(12, 27, 51, 0.88)';
     ctx.fillRect(0, H - 58, W, 58);
-    ctx.fillStyle = '#bbf7d0';
+    ctx.fillStyle = '#bfdbfe';
     ctx.font = '700 12px Inter, Segoe UI, sans-serif';
-    ctx.fillText(`LIVE GATE SELFIE • ${(activeCampusMap?.config?.shortName || 'CAMPUS').toUpperCase()}`, 12, H - 36);
+    ctx.fillText(`GATE PHOTO • ${(activeCampusMap?.config?.shortName || 'CAMPUS').toUpperCase()}`, 12, H - 36);
     ctx.fillStyle = '#ffffff';
     ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
     ctx.fillText(`GPS: ${latLabel}${lngLabel ? ', ' + lngLabel : ''}  •  ${localTime}`, 12, H - 14);

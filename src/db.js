@@ -198,23 +198,38 @@ if (instRows.length === 0 || instRows.some((r) => r.id !== COLLEGE_ID)) {
     db.exec('ALTER TABLE visitors ADD COLUMN allow_outside_access INTEGER NOT NULL DEFAULT 0;');
   }
   const inst = db.prepare('SELECT name, draft_map_json, published_map_json FROM institutions WHERE id = ?').get(COLLEGE_ID);
-  if (inst && inst.name === 'IIT Bombay Campus') {
+  if (inst) {
     const dMap = JSON.parse(inst.draft_map_json);
     const pMap = JSON.parse(inst.published_map_json);
+    const colorMap = { '#1e4620': '#1e3a8a', '#0f766e': '#0369a1', '#15803d': '#b45309' };
+    let changed = inst.name === 'IIT Bombay Campus';
     for (const m of [dMap, pMap]) {
-      m.config.name = IITB_MAP.config.name;
-      if (m.config.welcomeTitle === 'Welcome to Our College') m.config.welcomeTitle = IITB_MAP.config.welcomeTitle;
-      if (m.config.welcomeSubtitle && m.config.welcomeSubtitle.includes('live location and camera to click a selfie')) {
-        m.config.welcomeSubtitle = IITB_MAP.config.welcomeSubtitle;
+      if (inst.name === 'IIT Bombay Campus') {
+        m.config.name = IITB_MAP.config.name;
+        if (m.config.welcomeTitle === 'Welcome to Our College') m.config.welcomeTitle = IITB_MAP.config.welcomeTitle;
+        if (m.config.welcomeSubtitle && m.config.welcomeSubtitle.includes('live location and camera to click a selfie')) {
+          m.config.welcomeSubtitle = IITB_MAP.config.welcomeSubtitle;
+        }
+        if (m.config.contactInfo && !m.config.contactInfo.includes('IIT Bombay')) m.config.contactInfo = IITB_MAP.config.contactInfo;
       }
-      if (m.config.contactInfo && !m.config.contactInfo.includes('IIT Bombay')) m.config.contactInfo = IITB_MAP.config.contactInfo;
+      for (const b of m.buildings || []) {
+        if (b.id === 'main_gate' && b.color === '#1e4620') {
+          b.color = '#0c1b33';
+          changed = true;
+        } else if (colorMap[b.color]) {
+          b.color = colorMap[b.color];
+          changed = true;
+        }
+      }
     }
-    db.prepare('UPDATE institutions SET name = ?, draft_map_json = ?, published_map_json = ? WHERE id = ?').run(
-      IITB_MAP.config.name,
-      JSON.stringify(dMap),
-      JSON.stringify(pMap),
-      COLLEGE_ID
-    );
+    if (changed) {
+      db.prepare('UPDATE institutions SET name = ?, draft_map_json = ?, published_map_json = ? WHERE id = ?').run(
+        pMap.config.name || IITB_MAP.config.name,
+        JSON.stringify(dMap),
+        JSON.stringify(pMap),
+        COLLEGE_ID
+      );
+    }
   }
 }
 

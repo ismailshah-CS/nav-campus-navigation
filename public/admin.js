@@ -506,7 +506,7 @@
         y,
         width: 112,
         height: 44,
-        color: '#1e4620',
+        color: '#1e3a8a',
         description: `${name}`,
         floors: [{ floor: 0, name: 'Ground Floor', rooms: ['Reception'] }],
       });
