@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nav-campus-v16';
+const CACHE_NAME = 'nav-campus-v17';
 const TILE_CACHE = 'nav-iitb-tiles-v3';
 
 const APP_SHELL = [

@@ -469,9 +469,9 @@
     if (offlineNow) {
       networkPill.textContent = 'Saved Map';
       networkPill.className = 'pill pill-offline';
+      networkPill.hidden = false;
     } else {
-      networkPill.textContent = 'Ready';
-      networkPill.className = 'pill pill-online';
+      networkPill.hidden = true;
     }
 
     if (!session || !session.visitor || session.visitor.status === 'exited' || session.visitor.status === 'expired') {
@@ -583,9 +583,10 @@
       }
       setGpsBanner(
         'gps-ok',
-        'You Are on Campus',
-        `Inside ${cfg.shortName || 'IIT Bombay'} — ready to show your way.`
+        'On Campus — Ready',
+        `Inside ${cfg.shortName || 'IIT Bombay'}`
       );
+      if (btnRequestGps) btnRequestGps.hidden = true;
       btnSubmitCheckin.disabled = false;
       btnSubmitCheckin.textContent = 'Show My Way';
       if (!session && !cameraStream && !selfieDataInput.value && !viewCheckin.hidden) {
@@ -595,9 +596,10 @@
       hideOutsideCampusCenterError();
       setGpsBanner(
         'gps-ok',
-        'Outside Gate Open (Event Access)',
-        `Special event access is active — you can check in from outside ${cfg.shortName || 'IIT Bombay'}.`
+        'Event Check-In Open',
+        `You can fill in your details from outside ${cfg.shortName || 'IIT Bombay'}.`
       );
+      if (btnRequestGps) btnRequestGps.hidden = true;
       btnSubmitCheckin.disabled = false;
       btnSubmitCheckin.textContent = 'Show My Way';
       if (!session && !cameraStream && !selfieDataInput.value && !viewCheckin.hidden) {
@@ -609,6 +611,7 @@
         'Outside Campus Right Now',
         `Please step inside the ${cfg.shortName || 'IIT Bombay'} gate to check in.`
       );
+      if (btnRequestGps) btnRequestGps.hidden = false;
       btnSubmitCheckin.disabled = true;
       btnSubmitCheckin.textContent = 'Step Inside Gate to Continue';
       if (!session && !viewCheckin.hidden) {
@@ -871,12 +874,8 @@
     workRoomDetail.textContent = `${targetBuilding.name} • ${work.room}${facultyText}`;
 
     const steps = [
-      `Follow the blue route tail (${route.distanceMeters} m, ~${route.walkMinutes} min walk) to ${targetBuilding.shortLabel}.`,
+      `Follow the blue path (${route.distanceMeters} m, about ${route.walkMinutes} min walk) to ${targetBuilding.shortLabel}.`,
     ];
-    if (targetBuilding.hasDeadZone) {
-      steps.push(`Low-signal zone inside ${targetBuilding.shortLabel}: your map & route remain available offline.`);
-    }
-    steps.push(`After completing your work, tap "I Finished This Work — Pick Next Work".`);
 
     for (const text of steps) {
       const li = document.createElement('li');
@@ -884,18 +883,7 @@
       directionsList.appendChild(li);
     }
 
-    indoorFloorsWrap.innerHTML = '';
-    for (const fl of targetBuilding.floors || []) {
-      const div = document.createElement('div');
-      div.className = 'floor-card';
-      div.innerHTML = `
-        <h3>${escapeHtml(fl.name)}</h3>
-        <div class="room-pill-row">
-          ${(fl.rooms || []).map((r) => `<span class="room-pill">${escapeHtml(r)}</span>`).join('')}
-        </div>
-      `;
-      indoorFloorsWrap.appendChild(div);
-    }
+    if (indoorFloorsWrap) indoorFloorsWrap.innerHTML = '';
   }
 
   function refreshRouteAndSnippet() {

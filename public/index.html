@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#1e3a1e">
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=4">
+  <link rel="stylesheet" href="/styles.css?v=5">
 </head>
 <body class="visitor-warm">
   <header class="topbar">
@@ -21,7 +21,7 @@
         </div>
       </a>
       <div class="topbar-actions">
-        <span id="network-pill" class="pill pill-online" aria-live="polite">Ready</span>
+        <span id="network-pill" class="pill pill-offline" aria-live="polite" hidden>Saved Map</span>
       </div>
     </div>
   </header>
@@ -47,30 +47,30 @@
         <div id="gps-box" class="gps-box">
           <div class="gps-row">
             <div>
-              <div id="gps-status-title" class="gps-title">1. Confirm You Are on Campus</div>
-              <div id="gps-status-meta" class="gps-meta">Tap "Allow Location" so we can guide you to your destination.</div>
+              <div id="gps-status-title" class="gps-title">Checking Your Location…</div>
+              <div id="gps-status-meta" class="gps-meta">Please allow location so we can show campus directions.</div>
             </div>
             <button type="button" id="btn-request-gps" class="btn btn-sm btn-primary">Allow Location</button>
           </div>
         </div>
 
         <form id="checkin-form" novalidate aria-labelledby="form-heading">
-          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">2. Quick Photo &amp; Visit Details</h2>
+          <h2 id="form-heading" style="margin:0 0 1rem;font-size:1.1rem;">Visitor Check-In</h2>
 
-          <!-- Mandatory Live Camera Selfie Access -->
+          <!-- Mandatory Live Camera Photo -->
           <div class="form-group">
-            <label>Take a Quick Gate Photo <span class="req-star" aria-hidden="true">*</span></label>
+            <label>Your Gate Photo <span class="req-star" aria-hidden="true">*</span></label>
             <div id="selfie-box" class="selfie-box">
               <div class="selfie-grid">
                 <div class="selfie-viewport">
                   <video id="selfie-video" autoplay playsinline muted hidden></video>
                   <canvas id="face-overlay" class="face-overlay" hidden></canvas>
                   <img id="selfie-preview-img" alt="Your quick gate photo" hidden>
-                  <span id="selfie-placeholder">Turn on your camera for a quick visitor photo.</span>
+                  <span id="selfie-placeholder">Open your camera for a quick gate photo.</span>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:0.5rem;">
                   <div id="selfie-geo-meta" class="hint" style="margin:0;">
-                    Look at the camera to take your quick photo.
+                    Look at the camera to take a quick photo.
                   </div>
                   <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
                     <button type="button" id="btn-start-camera" class="btn btn-sm btn-primary">Open Camera</button>
@@ -360,8 +360,8 @@
   </dialog>
 
   <script defer src="/shared/campus-data.js"></script>
-  <script defer src="/face-detect.js?v=4"></script>
-  <script defer src="/map-engine.js?v=4"></script>
-  <script defer src="/app.js?v=4"></script>
+  <script defer src="/face-detect.js?v=5"></script>
+  <script defer src="/map-engine.js?v=5"></script>
+  <script defer src="/app.js?v=5"></script>
 </body>
 </html>

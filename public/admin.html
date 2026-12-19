@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>IIT Bombay — Campus Administration Panel</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c1b33'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='%23f59e0b' font-family='Georgia,serif' font-size='11' font-weight='bold'%3EIITB%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/styles.css?v=4">
+  <link rel="stylesheet" href="/styles.css?v=5">
 </head>
 <body>
   <header class="topbar no-print" style="background:#0c1b33;">
@@ -30,18 +30,18 @@
 
   <div class="admin-shell">
     <aside class="admin-sidebar no-print" aria-label="Admin Menu">
-      <div class="sidebar-section-label">Daily Operations</div>
-      <button type="button" class="sidebar-btn" data-tab="dashboard" aria-current="page">Overview &amp; Live Map</button>
+      <div class="sidebar-section-label">Daily Desk</div>
+      <button type="button" class="sidebar-btn" data-tab="dashboard" aria-current="page">Overview &amp; Map</button>
       <button type="button" class="sidebar-btn" data-tab="visitors">Visitors &amp; Photos</button>
       <button type="button" class="sidebar-btn" data-tab="qrcodes">QR Posters</button>
 
-      <div class="sidebar-section-label">Customize College</div>
-      <button type="button" class="sidebar-btn" data-tab="settings">College Settings &amp; Hours</button>
-      <button type="button" class="sidebar-btn" data-tab="floors">Sections &amp; Faculty (.txt)</button>
-      <button type="button" class="sidebar-btn" data-tab="editor">Campus Map Editor</button>
+      <div class="sidebar-section-label">College Setup</div>
+      <button type="button" class="sidebar-btn" data-tab="settings">College Details &amp; Hours</button>
+      <button type="button" class="sidebar-btn" data-tab="floors">Places &amp; Staff</button>
+      <button type="button" class="sidebar-btn" data-tab="editor">Edit Campus Map</button>
 
-      <div class="sidebar-section-label">Security</div>
-      <button type="button" class="sidebar-btn" data-tab="audit">Security &amp; Logs</button>
+      <div class="sidebar-section-label">Account</div>
+      <button type="button" class="sidebar-btn" data-tab="audit">Change Password</button>
     </aside>
 
     <main class="admin-content">
@@ -50,11 +50,11 @@
         <div id="outside-mode-banner" class="card event-mode-card no-print">
           <div class="event-mode-info">
             <div class="event-mode-title-row">
-              <span id="outside-mode-badge" class="status-tag status-exited">Restricted (Inside Campus Only)</span>
-              <h2 style="margin:0;font-size:1.05rem;">Techfest / Event Gate Toggle — Outside Visitor Access</h2>
+              <span id="outside-mode-badge" class="status-tag status-exited">Inside Campus Only</span>
+              <h2 style="margin:0;font-size:1.05rem;">Event / Techfest Toggle — Outside Visitors</h2>
             </div>
             <p id="quick-outside-desc" class="hint" style="margin:0.3rem 0 0;">
-              Turn <strong>ON</strong> during Techfest, Mood Indigo, Convocation, or gate rush when visitors are standing outside campus so they can submit the form and open the map immediately.
+              Turn <strong>ON</strong> when visitors are standing outside the gate (Techfest, Convocation, Admissions) so they can check in right away.
             </p>
             <div id="quick-outside-feedback" class="hint" style="margin-top:0.25rem;font-weight:600;"></div>
           </div>
@@ -66,31 +66,27 @@
 
         <div class="kpi-grid no-print">
           <div class="kpi-card">
-            <div class="kpi-label">Live Map Version</div>
-            <div id="kpi-version" class="kpi-value" style="color:var(--primary);">v1</div>
+            <div class="kpi-label">Visitors Inside</div>
+            <div id="kpi-active" class="kpi-value" style="color:var(--primary);">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Low Signal Areas</div>
+            <div id="kpi-offline" class="kpi-value" style="color:var(--warn);">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Left Campus</div>
+            <div id="kpi-exited" class="kpi-value">0</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Buildings / Paths</div>
             <div id="kpi-map-counts" class="kpi-value">0 / 0</div>
           </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Inside Campus Now</div>
-            <div id="kpi-active" class="kpi-value" style="color:var(--primary);">0</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Low-Signal Areas</div>
-            <div id="kpi-offline" class="kpi-value" style="color:var(--warn);">0</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Exited / Expired</div>
-            <div id="kpi-exited" class="kpi-value">0</div>
-          </div>
         </div>
 
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-            <h1 style="margin:0;font-size:1.15rem;">Live Campus Visitor Map</h1>
-            <span class="hint">Updates automatically every 3 seconds</span>
+            <h1 style="margin:0;font-size:1.15rem;">Live Campus Map</h1>
+            <span class="hint">Updates automatically</span>
           </div>
           <div class="map-shell">
             <canvas id="admin-radar-canvas" class="campus-canvas" width="1000" height="700"></canvas>
@@ -108,11 +104,11 @@
               <select id="db-status-filter" style="min-height:40px;width:auto;padding:0.45rem 0.75rem;font-size:0.9rem;">
                 <option value="all">All Visitors</option>
                 <option value="active">Inside Campus</option>
-                <option value="offline_zone">Low-Signal Area</option>
-                <option value="exited">Exited</option>
-                <option value="expired">Office Hours Expired</option>
+                <option value="offline_zone">Low Signal</option>
+                <option value="exited">Left Campus</option>
+                <option value="expired">Hours Ended</option>
               </select>
-              <a id="btn-export-csv" href="/api/admin/visitors/export/csv" class="btn btn-sm btn-secondary">Download CSV</a>
+              <a id="btn-export-csv" href="/api/admin/visitors/export/csv" class="btn btn-sm btn-secondary">Export List</a>
             </div>
           </div>
 
@@ -120,15 +116,15 @@
             <table>
               <thead>
                 <tr>
-                  <th>Live Selfie</th>
+                  <th>Photo</th>
                   <th>Visitor</th>
                   <th>From</th>
-                  <th>Mobile</th>
-                  <th>Work &amp; Faculty</th>
+                  <th>Phone</th>
+                  <th>Purpose &amp; Staff</th>
                   <th>Entry Time</th>
                   <th>Exit Time</th>
                   <th>Status</th>
-                  <th>Map Access</th>
+                  <th>Outside Access</th>
                 </tr>
               </thead>
               <tbody id="visitors-tbody"></tbody>
@@ -177,8 +173,8 @@
       <!-- TAB 4: COLLEGE SETTINGS & OFFICE HOURS CUSTOMIZATION -->
       <section id="tab-settings" class="admin-tab" hidden>
         <div class="card">
-          <h1 style="margin:0 0 0.45rem;font-size:1.18rem;">Customize Your College Page &amp; Office Hours</h1>
-          <p class="hint" style="margin:0 0 1rem;">Change your college name, greeting text, contact footer, GPS map center, and office-hour session expiry time.</p>
+          <h1 style="margin:0 0 0.45rem;font-size:1.18rem;">College Details &amp; Visitor Hours</h1>
+          <p class="hint" style="margin:0 0 1rem;">Update college name, welcome message, contact line, and daily visitor hours.</p>
 
           <form id="college-settings-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.9rem;">
             <div class="form-group" style="margin:0;">
@@ -190,42 +186,36 @@
               <input type="text" id="set-short" required>
             </div>
             <div class="form-group" style="margin:0;">
-              <label for="set-welcome-title">Welcome Banner Title</label>
+              <label for="set-welcome-title">Welcome Title</label>
               <input type="text" id="set-welcome-title" required>
             </div>
             <div class="form-group" style="margin:0;">
-              <label for="set-contact">Footer Contact Line</label>
+              <label for="set-contact">Contact Line</label>
               <input type="text" id="set-contact">
             </div>
             <div class="form-group" style="margin:0;grid-column:1 / -1;">
-              <label for="set-welcome-sub">Welcome Subtitle Message</label>
+              <label for="set-welcome-sub">Welcome Message</label>
               <input type="text" id="set-welcome-sub">
             </div>
             <div class="form-group" style="margin:0;">
-              <label for="set-office-start">Office Hours Start (24h HH:MM)</label>
+              <label for="set-office-start">Opening Time</label>
               <input type="text" id="set-office-start" pattern="\d{2}:\d{2}" required placeholder="09:00">
             </div>
             <div class="form-group" style="margin:0;">
-              <label for="set-office-end">Office Hours End (Visitor form resets after this time)</label>
+              <label for="set-office-end">Closing Time</label>
               <input type="text" id="set-office-end" pattern="\d{2}:\d{2}" required placeholder="18:00">
             </div>
-            <div class="form-group" style="margin:0;">
-              <label for="set-lat">Map Center Latitude</label>
-              <input type="text" id="set-lat" required>
-            </div>
-            <div class="form-group" style="margin:0;">
-              <label for="set-lng">Map Center Longitude</label>
-              <input type="text" id="set-lng" required>
-            </div>
+            <input type="hidden" id="set-lat">
+            <input type="hidden" id="set-lng">
             <div class="form-group" style="margin:0;grid-column:1 / -1;">
               <label style="display:flex;align-items:center;gap:0.65rem;cursor:pointer;">
                 <input type="checkbox" switch id="set-allow-outside" role="switch" class="nav-switch">
-                <span>Allow visitors standing outside campus to access the form &amp; map (Techfest / Event Mode)</span>
+                <span>Allow visitors standing outside campus (Event / Techfest Mode)</span>
               </label>
-              <span class="hint">When enabled, visitors outside the IIT Bombay campus boundary can still submit their form and view the route map immediately.</span>
+              <span class="hint">Turn on during events when visitors are waiting outside the gate.</span>
             </div>
             <div style="grid-column:1 / -1;display:flex;align-items:center;gap:0.75rem;">
-              <button type="submit" class="btn btn-primary">Save College Settings</button>
+              <button type="submit" class="btn btn-primary">Save Settings</button>
               <span id="settings-status" class="hint"></span>
             </div>
           </form>
@@ -328,61 +318,31 @@
                 <label for="ed-bldg-cat">Category</label>
                 <input type="text" id="ed-bldg-cat" value="Academic">
               </div>
-              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;">
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
                 <button type="button" id="btn-apply-bldg" class="btn btn-sm btn-primary">Update</button>
                 <button type="button" id="btn-delete-bldg" class="btn btn-sm btn-danger">Delete</button>
               </div>
-              <hr style="border:none;border-top:1px solid var(--border);margin:0.85rem 0;">
-              <h3 style="margin:0 0 0.5rem;font-size:0.95rem;">Published Versions</h3>
-              <div id="version-history-list" class="hint" style="display:flex;flex-direction:column;gap:0.35rem;"></div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 7: SECURITY & AUDIT LOGS -->
+      <!-- TAB 7: CHANGE PASSWORD -->
       <section id="tab-audit" class="admin-tab" hidden>
-        <div class="admin-grid">
-          <div class="card">
-            <h1 style="margin:0 0 0.65rem;font-size:1.15rem;">Security Protection Active</h1>
-            <ul class="directions-list" style="margin-bottom:1.15rem;">
-              <li><strong>Anti-Breach Lockout:</strong> 5 failed logins lock access for 15 minutes.</li>
-              <li><strong>CSRF &amp; Strict Headers:</strong> Session-bound CSRF token, strict CSP, and <code>X-Frame-Options: DENY</code>.</li>
-              <li><strong>Office Hours Expiry:</strong> Visitor passes expire after closing time so visitors must re-fill the form.</li>
-              <li><strong>CSV Formula Guard:</strong> Exported visitor spreadsheets sanitize formula characters.</li>
-            </ul>
-
-            <h2 style="margin:0 0 0.65rem;font-size:1.05rem;">Change Admin Password</h2>
-            <form id="change-pass-form" style="display:flex;flex-direction:column;gap:0.7rem;">
-              <div class="form-group" style="margin:0;">
-                <label for="cur-pass">Current Password</label>
-                <input type="password" id="cur-pass" required style="font:inherit;padding:0.65rem;min-height:44px;border:1.5px solid var(--border-strong);border-radius:10px;">
-              </div>
-              <div class="form-group" style="margin:0;">
-                <label for="new-pass">New Password (8+ characters)</label>
-                <input type="password" id="new-pass" required minlength="8" style="font:inherit;padding:0.65rem;min-height:44px;border:1.5px solid var(--border-strong);border-radius:10px;">
-              </div>
-              <button type="submit" class="btn btn-primary">Update Password</button>
-            </form>
-            <div id="pass-status" class="hint" style="margin-top:0.5rem;"></div>
-          </div>
-
-          <div class="card">
-            <h2 style="margin:0 0 0.75rem;font-size:1.1rem;">Activity &amp; Security Log</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>User</th>
-                    <th>Event</th>
-                    <th>Details</th>
-                  </tr>
-                </thead>
-                <tbody id="audit-tbody"></tbody>
-              </table>
+        <div class="card" style="max-width:480px;">
+          <h1 style="margin:0 0 0.75rem;font-size:1.15rem;">Change Admin Password</h1>
+          <form id="change-pass-form" style="display:flex;flex-direction:column;gap:0.75rem;">
+            <div class="form-group" style="margin:0;">
+              <label for="cur-pass">Current Password</label>
+              <input type="password" id="cur-pass" required style="font:inherit;padding:0.65rem;min-height:44px;border:1.5px solid var(--border-strong);border-radius:10px;">
             </div>
-          </div>
+            <div class="form-group" style="margin:0;">
+              <label for="new-pass">New Password (8+ characters)</label>
+              <input type="password" id="new-pass" required minlength="8" style="font:inherit;padding:0.65rem;min-height:44px;border:1.5px solid var(--border-strong);border-radius:10px;">
+            </div>
+            <button type="submit" class="btn btn-primary">Update Password</button>
+          </form>
+          <div id="pass-status" class="hint" style="margin-top:0.6rem;"></div>
         </div>
       </section>
     </main>
@@ -401,7 +361,7 @@
   </dialog>
 
   <script defer src="/shared/campus-data.js"></script>
-  <script defer src="/map-engine.js?v=4"></script>
-  <script defer src="/admin.js?v=4"></script>
+  <script defer src="/map-engine.js?v=5"></script>
+  <script defer src="/admin.js?v=5"></script>
 </body>
 </html>

@@ -197,7 +197,7 @@
     if (quickOutsideToggle) quickOutsideToggle.checked = isOpen;
     if (outsideModeBanner) outsideModeBanner.classList.toggle('is-open', isOpen);
     if (outsideModeBadge) {
-      outsideModeBadge.textContent = isOpen ? 'OPEN (Techfest / Outside Visitors Allowed)' : 'Restricted (Inside Campus Only)';
+      outsideModeBadge.textContent = isOpen ? 'Open (Outside Visitors Allowed)' : 'Inside Campus Only';
       outsideModeBadge.className = `status-tag ${isOpen ? 'status-active' : 'status-exited'}`;
     }
     if (quickOutsideLabel) {
@@ -291,9 +291,9 @@
     mapBundle = await res.json();
 
     adminCollegeHeading.textContent = `${mapBundle.institution.name} — Admin`;
-    kpiVersion.textContent = `v${mapBundle.institution.publishedVersion}`;
-    kpiMapCounts.textContent = `${mapBundle.publishedMap.buildings.length} / ${mapBundle.publishedMap.graphEdges.length}`;
-    editorVersionStatus.textContent = `${mapBundle.institution.name} • Live v${mapBundle.institution.publishedVersion}`;
+    if (kpiVersion) kpiVersion.textContent = `v${mapBundle.institution.publishedVersion}`;
+    if (kpiMapCounts) kpiMapCounts.textContent = `${mapBundle.publishedMap.buildings.length} / ${mapBundle.publishedMap.graphEdges.length}`;
+    if (editorVersionStatus) editorVersionStatus.textContent = `${mapBundle.institution.name}`;
 
     populateSettingsForm(mapBundle.publishedMap.config);
 
@@ -313,12 +313,14 @@
       newWorkBldg.appendChild(opt);
     }
 
-    versionHistoryList.innerHTML = (mapBundle.versions || [])
-      .map(
-        (v) =>
-          `<div><strong>v${v.version_number}</strong> (${v.status}) — ${escapeHtml(v.published_by)} (${new Date(v.created_at).toLocaleString()})</div>`
-      )
-      .join('');
+    if (versionHistoryList) {
+      versionHistoryList.innerHTML = (mapBundle.versions || [])
+        .map(
+          (v) =>
+            `<div><strong>v${v.version_number}</strong> (${v.status}) — ${escapeHtml(v.published_by)} (${new Date(v.created_at).toLocaleString()})</div>`
+        )
+        .join('');
+    }
 
     renderFloorsAndFaculty();
     renderEditorCanvas();
@@ -349,9 +351,8 @@
   settingsForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     settingsStatus.textContent = '';
-    const res = await fetch('/api/admin/settings', {
+    const res = await adminFetch('/api/admin/settings', {
       method: 'PUT',
-      headers: authHeaders(),
       body: JSON.stringify({
         name: setName.value.trim(),
         shortName: setShort.value.trim(),
@@ -370,7 +371,7 @@
       return;
     }
     await loadMapBundle();
-    settingsStatus.textContent = 'Settings & office hours saved live!';
+    settingsStatus.textContent = 'Settings saved!';
     loadAuditLogs();
   });
 
@@ -846,6 +847,7 @@
   });
 
   async function loadAuditLogs() {
+    if (!auditTbody) return;
     const res = await fetch('/api/admin/audit-logs');
     if (!res.ok) return;
     const data = await res.json();
