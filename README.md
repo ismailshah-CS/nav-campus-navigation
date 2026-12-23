@@ -22,14 +22,14 @@ NAV is a Progressive Web App (PWA) for visitor gate check-in and campus wayfindi
 
 ## Project Structure
 
+```text
 ├── api/index.js          # Vercel serverless API entry point
 ├── public/               # Visitor check-in UI, map engine, face detection, admin UI & PWA files
 ├── src/                  # Authentication, database layer, campus & seed data
 ├── tests/api.test.js     # Automated API tests
 ├── server.js             # Local Express server
 └── vercel.json           # Vercel routing & function configuration
-
-
+```
 
 ## Getting Started
 
